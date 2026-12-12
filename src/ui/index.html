@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>faststunt</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header class="topo">
+  <div>
+    <h1>faststunt <span id="projeto" class="projeto"></span></h1>
+    <p class="sub" id="configFile"></p>
+  </div>
+  <div class="acoes-topo">
+    <button type="button" data-acao-doctor class="sec">Verificar ambiente</button>
+    <button type="button" id="recarregar" class="sec">Atualizar</button>
+  </div>
+</header>
+
+<div id="aviso" class="aviso" hidden></div>
+
+<main>
+  <section class="cartao" id="resumo">
+    <h2>Estado</h2>
+    <div class="grelha-resumo">
+      <div><span class="rotulo">Grafo</span><strong id="r-grafo">—</strong><small id="r-grafo-quando"></small></div>
+      <div><span class="rotulo">Último backup</span><strong id="r-backup">—</strong><small id="r-backup-quando"></small></div>
+      <div><span class="rotulo">Hooks do git</span><strong id="r-hooks">—</strong></div>
+      <div><span class="rotulo">Tarefas agendadas</span><strong id="r-tarefas">—</strong></div>
+    </div>
+    <ul id="doctor" class="doctor" hidden></ul>
+  </section>
+
+  <section class="cartao">
+    <h2>Backup</h2>
+    <p class="ajuda">Onde guardar, quanto guardar e o que faz cada modo. O modo <b>rápido</b> só junta ficheiros e espelho do <code>.agent</code>; o <b>completo</b> acrescenta o pré-flight, a sincronização para as outras máquinas e (se ligado) o dump da base de dados.</p>
+
+    <h3>Destinos</h3>
+    <ul id="destinos" class="lista-edit"></ul>
+    <div class="linha">
+      <input type="text" id="novoDestino" placeholder="ex.: G:/O meu disco/Backups  ou  E:/Backups">
+      <button type="button" id="addDestino" class="sec">Adicionar destino</button>
+    </div>
+
+    <div class="campos">
+      <label>Pasta local de trabalho
+        <input type="text" id="b-local" placeholder=".">
+        <small>onde o zip é criado antes de ser copiado (apagado depois de enviado)</small>
+      </label>
+      <label>Manter os últimos
+        <input type="number" id="b-manter" min="0" step="1">
+        <small>backups em cada destino · 0 = guardar todos</small>
+      </label>
+      <label class="check"><input type="checkbox" id="b-saltar"> Não gerar zip quando nada mudou</label>
+      <label class="check"><input type="checkbox" id="b-docker"> Parar o Docker durante o backup
+        <small>normalmente desnecessário: nada do que se copia depende dele</small></label>
+      <label class="check"><input type="checkbox" id="b-preflight"> Pré-flight (modo completo)</label>
+      <label class="check"><input type="checkbox" id="b-sync"> Sincronizar outras máquinas (modo completo)</label>
+      <label class="check"><input type="checkbox" id="b-espelho"> Espelho git do <code id="b-espelho-origem"></code></label>
+      <label class="check"><input type="checkbox" id="b-dump"> Dump da base de dados (modo completo, sem parar nada)</label>
+      <label>Container da BD
+        <input type="text" id="b-container" placeholder="nome do container (docker ps)">
+        <small>a senha é lida dentro do container — nunca passa por aqui</small>
+      </label>
+    </div>
+
+    <details>
+      <summary>O que entra no backup (<span id="n-itens">0</span> itens)</summary>
+      <table class="tabela">
+        <thead><tr><th>Origem</th><th>Destino no zip</th><th>Excluir</th><th>Opcional</th><th></th></tr></thead>
+        <tbody id="itens"></tbody>
+      </table>
+      <button type="button" id="addItem" class="sec">Adicionar item</button>
+    </details>
+
+    <div class="botoes">
+      <button type="button" id="guardar1">Guardar configuração</button>
+      <button type="button" class="sec" data-acao="backup-rapido">Backup rápido agora</button>
+      <button type="button" class="sec" data-acao="backup-completo">Backup completo agora</button>
+      <button type="button" class="sec" data-acao="backup-simular">Simular (não escreve nada)</button>
+    </div>
+  </section>
+
+  <section class="cartao">
+    <h2>Agendamento automático</h2>
+    <p class="ajuda">As tarefas ficam no Agendador de Tarefas do Windows: correm sem nenhuma janela aberta e, se o PC estiver desligado à hora marcada, correm assim que ligar.</p>
+    <div id="agendamento" class="agenda"></div>
+    <div class="botoes">
+      <button type="button" id="aplicarAgenda">Guardar e aplicar agendamento</button>
+    </div>
+  </section>
+
+  <section class="cartao duas">
+    <div>
+      <h2>Mapa de código e RAG</h2>
+      <p class="ajuda">O grafo atualiza-se sozinho a cada pergunta e a cada commit. O RAG reindexa em segundo plano depois de cada commit (se os hooks estiverem instalados).</p>
+      <label class="check"><input type="checkbox" id="rag-ativo"> RAG ligado (Chroma + Ollama)</label>
+      <label class="check"><input type="checkbox" id="rag-fundo"> Reindexar o RAG depois de cada commit</label>
+      <ul id="colecoes" class="mini"></ul>
+      <div class="botoes">
+        <button type="button" class="sec" data-acao="grafo">Atualizar grafo</button>
+        <button type="button" class="sec" data-acao="relatorio">Gerar GRAPH_REPORT.md</button>
+        <button type="button" class="sec" data-acao="indexar">Indexar RAG agora</button>
+      </div>
+    </div>
+    <div>
+      <h2>Hooks do git</h2>
+      <ul id="hooks" class="mini"></ul>
+      <div class="botoes">
+        <button type="button" class="sec" data-hooks="instalar">Instalar / atualizar</button>
+        <button type="button" class="sec" data-hooks="remover">Remover</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="cartao">
+    <h2>Histórico</h2>
+    <table class="tabela">
+      <thead><tr><th>Quando</th><th>Tipo</th><th>Estado</th><th>Duração</th><th>Detalhe</th><th></th></tr></thead>
+      <tbody id="runs"></tbody>
+    </table>
+  </section>
+
+  <section class="cartao">
+    <details>
+      <summary>Configuração completa (JSON)</summary>
+      <p class="ajuda">Para o que não tem campo próprio (coleções do RAG, pastas de código, adaptador...). Guarda com o botão abaixo.</p>
+      <textarea id="json" spellcheck="false" rows="24"></textarea>
+      <div class="botoes"><button type="button" id="guardarJson">Guardar JSON</button></div>
+    </details>
+  </section>
+</main>
+
+<dialog id="dlgLog">
+  <div class="dlg-topo"><h3 id="logTitulo">Log</h3><button type="button" id="fecharLog" class="sec">Fechar</button></div>
+  <pre id="logTexto"></pre>
+</dialog>
+
+<script src="/app.js" type="module"></script>
+</body>
+</html>

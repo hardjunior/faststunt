@@ -1,0 +1,327 @@
+// faststunt — interface de linha de comandos.
+// Códigos de saída: 0 ok · 1 erro · 2 não encontrado · 3 sem configuração
+import fs from 'node:fs';
+import path from 'node:path';
+import { loadConfig } from './config.js';
+
+const VALUE_FLAGS = new Set(['config', 'colecao', 'modo', 'porta', 'n', 'profundidade', 'adaptador', 'ficheiros']);
+
+export function parseArgs(argv) {
+	const pos = [];
+	const fl = {};
+	for (let i = 0; i < argv.length; i++) {
+		const a = argv[i];
+		if (a === '--') {
+			pos.push(...argv.slice(i + 1));
+			break;
+		}
+		if (a.startsWith('--') || (a.length === 2 && a[0] === '-' && /[a-z]/i.test(a[1]))) {
+			const body = a.replace(/^--?/, '');
+			const eq = body.indexOf('=');
+			if (eq !== -1) fl[body.slice(0, eq)] = body.slice(eq + 1);
+			else if (VALUE_FLAGS.has(body) && i + 1 < argv.length) fl[body] = argv[++i];
+			else fl[body] = true;
+		} else pos.push(a);
+	}
+	return { pos, fl };
+}
+
+const HELP = `faststunt — mapa de código, RAG, backup e hooks para projetos PHP
+
+Uso: faststunt <comando> [argumentos] [--json] [--config <ficheiro>]
+
+Projeto
+  init [--adaptador php-mvc]     cria faststunt.config.json e instala os hooks do git
+  doctor                        verifica Node, git, Chroma, Ollama, destinos do backup
+  start                         arranque: grafo + RAG (em fundo) + relatório
+  ui [--porta N]                página de configuração em http://127.0.0.1
+
+Recorte de código (sem ler ficheiros inteiros)
+  mapa <ficheiro|pasta>         métodos com linhas e tokens (pasta: peso por ficheiro)
+  metodo <ficheiro> <m> [...]   imprime o(s) método(s) [--skeleton] [--no-doc]
+  grep <regex> [pasta]          métodos cujo nome ou corpo casa o padrão
+
+Grafo
+  grafo [--force]               atualiza o grafo (incremental)
+  onde <nome>                   onde está definido (classe, método, rota)
+  quem-chama <Classe::m|m|Classe|tabela:x|view:x> [--certos]
+  chama <Classe::m|Classe>      o que esse método/classe chama
+  rota <nome|/caminho>          rota -> controller -> models -> tabelas -> views
+  impacto <Classe|Classe::m|tabela:x> [--profundidade 3]
+  relatorio                     gera GRAPH_REPORT.md (hubs, rotas partidas, ...)
+
+RAG (Chroma + Ollama)
+  indexar [--colecao X] [--force] [--fundo]
+  perguntar "<texto>" [--colecao X] [--n 5]
+
+Backup e agendamento
+  backup [--modo rapido|completo] [--simular] [--sem-sync] [--sem-preflight]
+  agendar [--mostrar|--aplicar|--remover]   tarefas no Agendador do Windows
+
+Hooks do git
+  hooks instalar|remover|estado
+`;
+
+function ctxFrom(fl) {
+	return loadConfig(fl.config || null);
+}
+
+function emit(fl, data, lines) {
+	if (fl.json) console.log(JSON.stringify(data, null, 2));
+	else for (const l of lines) console.log(l);
+}
+
+export async function main(argv) {
+	const { pos, fl } = parseArgs(argv);
+	const cmd = pos.shift();
+	if (!cmd || cmd === 'help' || fl.help || fl.h) {
+		console.log(HELP);
+		return 0;
+	}
+
+	switch (cmd) {
+		// ------------------------------------------------------------ projeto
+		case 'init': {
+			const { init } = await import('./init.js');
+			return init(process.cwd(), fl);
+		}
+		case 'doctor': {
+			const { doctor } = await import('./doctor.js');
+			const r = await doctor(ctxFrom(fl));
+			emit(fl, r, r.map((c) => `${c.ok ? '[OK]   ' : c.aviso ? '[AVISO]' : '[ERRO] '} ${c.nome}: ${c.detalhe}`));
+			return r.some((c) => !c.ok && !c.aviso) ? 1 : 0;
+		}
+		case 'start': {
+			const { start } = await import('./start.js');
+			return start(ctxFrom(fl), fl);
+		}
+		case 'ui': {
+			const { startUi } = await import('./ui/server.js');
+			await startUi(ctxFrom(fl), { porta: fl.porta ? Number(fl.porta) : undefined, abrir: !fl['sem-abrir'] });
+			return new Promise(() => {}); // fica a correr
+		}
+
+		// ------------------------------------------------------- recorte php
+		case 'mapa':
+		case 'map':
+		case 'metodo':
+		case 'extract':
+		case 'grep':
+			return extractCmd(cmd, pos, fl);
+
+		// -------------------------------------------------------------- grafo
+		case 'grafo':
+		case 'build': {
+			const { buildGraph } = await import('./graph/build.js');
+			const r = await buildGraph(ctxFrom(fl), { force: !!fl.force, log: fl.json ? () => {} : console.log });
+			if (fl.json) console.log(JSON.stringify(r, null, 2));
+			return r.erros ? 1 : 0;
+		}
+		case 'onde':
+		case 'def':
+		case 'quem-chama':
+		case 'callers':
+		case 'chama':
+		case 'callees':
+		case 'rota':
+		case 'impacto':
+		case 'relatorio':
+		case 'report':
+			return graphCmd(cmd, pos, fl);
+
+		// ---------------------------------------------------------------- rag
+		case 'indexar':
+		case 'index': {
+			const { indexar } = await import('./rag/index.js');
+			return indexar(ctxFrom(fl), { colecao: fl.colecao, force: !!fl.force, fundo: !!fl.fundo, quiet: !!fl.silencioso });
+		}
+		case 'perguntar':
+		case 'query': {
+			const { perguntar } = await import('./rag/query.js');
+			const texto = pos.join(' ');
+			if (!texto) throw new Error('perguntar precisa de um texto');
+			const r = await perguntar(ctxFrom(fl), texto, { colecao: fl.colecao, n: fl.n ? Number(fl.n) : 5 });
+			emit(fl, r, r.flatMap((x, i) => [`#${i + 1}  ${x.fonte}  (distância ${x.distancia.toFixed(3)})`, x.texto.slice(0, 600), '']));
+			return r.length ? 0 : 2;
+		}
+
+		// ------------------------------------------------------------- backup
+		case 'backup': {
+			const { runBackup } = await import('./backup/run.js');
+			const r = await runBackup(ctxFrom(fl), { modo: fl.modo || 'rapido', simular: !!fl.simular, quiet: !!fl.silencioso, semSync: !!fl['sem-sync'], semPreflight: !!fl['sem-preflight'] });
+			return r.estado === 'ok' || r.estado === 'sem-alteracoes' || r.estado === 'simulado' ? 0 : 1;
+		}
+		case 'agendar': {
+			const sched = await import('./schedule/windows.js');
+			const ctx = ctxFrom(fl);
+			if (fl.aplicar) {
+				const r = sched.aplicar(ctx);
+				emit(fl, r, r.map((t) => `${t.ok ? '[OK]  ' : '[ERRO]'} ${t.acao} ${t.tarefa}${t.erro ? ' — ' + t.erro : ''}`));
+				return r.every((t) => t.ok) ? 0 : 1;
+			}
+			if (fl.remover) {
+				const r = sched.removerTodas(ctx);
+				emit(fl, r, r.map((t) => `${t.ok ? '[OK]  ' : '[--]  '} remover ${t.tarefa}`));
+				return 0;
+			}
+			const r = sched.planear(ctx);
+			emit(fl, r, r.map((t) => (t.ativo ? `${t.tarefa}: ${t.descricao}\n  ${t.comando}` : `${t.tarefa}: desligada`)));
+			return 0;
+		}
+
+		// -------------------------------------------------------------- hooks
+		case 'hooks': {
+			const hooks = await import('./hooks/git.js');
+			const ctx = ctxFrom(fl);
+			const sub = pos[0] || 'estado';
+			if (sub === 'instalar') hooks.instalar(ctx, console.log);
+			else if (sub === 'remover') hooks.remover(ctx, console.log);
+			else {
+				const r = hooks.estado(ctx);
+				emit(fl, r, r.map((h) => `${h.hook}: ${h.estado}`));
+			}
+			return 0;
+		}
+		case 'hook': {
+			const { correrHook } = await import('./hooks/git.js');
+			return correrHook(ctxFrom(fl), pos[0], pos.slice(1));
+		}
+
+		default:
+			console.error(`comando desconhecido: ${cmd}\n`);
+			console.log(HELP);
+			return 1;
+	}
+}
+
+async function extractCmd(cmd, pos, fl) {
+	const ex = await import('./php/extract.js');
+	let r;
+	if (cmd === 'grep') {
+		const pattern = pos[0];
+		if (!pattern) throw new Error('grep precisa de um padrão');
+		let alvo = pos[1];
+		if (!alvo) {
+			try {
+				const ctx = ctxFrom(fl);
+				alvo = ctx.abs(ctx.cfg.codigo.pastas[0]);
+			} catch {
+				alvo = '.';
+			}
+		}
+		r = ex.actionGrep(ex.collectPhpFiles(alvo), pattern, !!fl['no-doc']);
+	} else {
+		const alvo = pos[0];
+		if (!alvo || !fs.existsSync(alvo)) {
+			console.error(`erro: caminho não existe: ${alvo || '(nenhum)'}`);
+			return 1;
+		}
+		const files = ex.collectPhpFiles(alvo);
+		if (!files.length) {
+			console.error(`erro: nenhum .php em ${alvo}`);
+			return 1;
+		}
+		const wanted = pos.slice(1);
+		if (cmd === 'mapa' || cmd === 'map' || !wanted.length) r = ex.actionMap(files);
+		else if (fs.statSync(alvo).isDirectory()) {
+			console.error('erro: extração por nome requer um ficheiro, não uma pasta.\n      usa grep <regex> <pasta> para procurar em toda a pasta.');
+			return 1;
+		} else r = ex.actionExtract(alvo, wanted, { skeleton: !!fl.skeleton, noDoc: !!fl['no-doc'] });
+	}
+	if (fl.json) console.log(JSON.stringify({ codigo: r.code, ...(Array.isArray(r.data) ? { resultados: r.data } : r.data), erros: r.err }, null, 2));
+	else {
+		for (const l of r.out) console.log(l);
+		for (const l of r.err) console.error(l);
+	}
+	return r.code;
+}
+
+async function graphCmd(cmd, pos, fl) {
+	const ctx = ctxFrom(fl);
+	const { buildGraph } = await import('./graph/build.js');
+	// O grafo atualiza-se antes de cada pergunta: é incremental (ms) e evita
+	// respostas sobre código que já mudou.
+	if (!fl['sem-atualizar']) await buildGraph(ctx, {});
+	const { openGraph } = await import('./graph/store.js');
+	const q = await import('./graph/query.js');
+	const db = openGraph(ctx.dados);
+	try {
+		const alvo = pos.join(' ');
+		const need = () => {
+			if (!alvo) throw new Error(`${cmd} precisa de um alvo`);
+		};
+		const prof = fl.profundidade ? Number(fl.profundidade) : 3;
+		switch (cmd) {
+			case 'onde':
+			case 'def': {
+				need();
+				const r = q.onde(db, alvo);
+				emit(fl, r, r.length ? r.map((s) => `${s.kind.padEnd(9)} ${s.name}  ${s.file}:${s.sline}-${s.eline}${s.meta?.caminho ? `  ${s.meta.verbo} ${s.meta.caminho} -> ${s.meta.handler}` : ''}`) : [`não encontrado: ${alvo}`]);
+				return r.length ? 0 : 2;
+			}
+			case 'quem-chama':
+			case 'callers': {
+				need();
+				const r = q.quemChama(db, alvo, { incertos: !fl.certos });
+				const certos = r.filter((x) => x.certeza === 'certa');
+				const prov = r.filter((x) => x.certeza !== 'certa');
+				const lines = [`# ${certos.length} chamada(s) certa(s)${prov.length ? `, ${prov.length} provável(eis) ($obj->metodo, tipo desconhecido)` : ''}`];
+				for (const x of certos) lines.push(`  ${x.src}  [${x.kind}]  ${x.file}:${x.line}`);
+				if (prov.length) {
+					lines.push('# prováveis');
+					for (const x of prov.slice(0, 60)) lines.push(`  ${x.src}  ${x.file}:${x.line}`);
+					if (prov.length > 60) lines.push(`  ... e mais ${prov.length - 60} (usa --json para todas)`);
+				}
+				emit(fl, r, lines);
+				return r.length ? 0 : 2;
+			}
+			case 'chama':
+			case 'callees': {
+				need();
+				const r = q.chama(db, alvo);
+				emit(fl, r, r.length ? r.map((x) => `  ${x.dst}  [${x.kind}]  ${x.file}:${x.line}`) : [`nada encontrado para ${alvo}`]);
+				return r.length ? 0 : 2;
+			}
+			case 'rota': {
+				need();
+				const r = q.rota(db, alvo, { profundidade: prof });
+				const lines = [];
+				for (const x of r) {
+					lines.push(`rota ${x.rota}  ${x.verbo || ''} ${x.caminho || ''}  (${x.ficheiro}:${x.linha})`);
+					lines.push(`  handler: ${x.handler || x.meta?.handler || '?'}${x.handlerExiste ? '' : '  <-- NÃO EXISTE no código'}`);
+					for (const m of x.metodos || []) lines.push(`  ${'  '.repeat(m.nivel)}${m.metodo}${m.ficheiro ? `  ${m.ficheiro}:${m.linhas[0]}-${m.linhas[1]}` : ''}`);
+					if (x.models?.length) lines.push(`  models: ${x.models.map((m) => `${m.model} -> ${m.tabelas.join(', ')}`).join(' | ')}`);
+					if (x.views?.length) lines.push(`  views: ${x.views.join(', ')}`);
+					lines.push('');
+				}
+				emit(fl, r, r.length ? lines : [`rota não encontrada: ${alvo}`]);
+				return r.length ? 0 : 2;
+			}
+			case 'impacto': {
+				need();
+				const r = q.impacto(db, alvo, { profundidade: prof });
+				const lines = [`# impacto de ${alvo}: ${r.afetados.length} método(s), ${r.rotas.length} rota(s)`];
+				for (const a of r.afetados) lines.push(`  ${'  '.repeat(a.nivel - 1)}${a.nome}  ${a.ficheiro}:${a.linha}`);
+				if (r.rotas.length) {
+					lines.push('# rotas');
+					for (const x of r.rotas) lines.push(`  ${x.rota} -> ${x.handler}`);
+				}
+				emit(fl, r, lines);
+				return 0;
+			}
+			case 'relatorio':
+			case 'report': {
+				const { relatorio, relatorioMarkdown } = await import('./graph/report.js');
+				const r = relatorio(db, ctx);
+				const md = relatorioMarkdown(r, ctx.cfg.projeto);
+				const out = path.join(ctx.dados, 'GRAPH_REPORT.md');
+				fs.writeFileSync(out, md, 'utf-8');
+				emit(fl, r, [`GRAPH_REPORT.md -> ${out}`, `hubs: ${r.hubs.slice(0, 5).map((h) => `${h.classe}(${h.dependentes})`).join(', ')}`, `rotas partidas: ${r.rotasPartidas.length} · views em falta: ${r.viewsFalta.length} · métodos sem chamada: ${r.semUso.length}`]);
+				return 0;
+			}
+		}
+	} finally {
+		db.close();
+	}
+	return 1;
+}

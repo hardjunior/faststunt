@@ -1,0 +1,55 @@
+{
+  "name": "faststunt",
+  "version": "0.1.0",
+  "description": "Code map for AI agents (AST graph + RAG + PHP method slicing), scheduled backups and git hooks — one installable CLI with a local config page.",
+  "keywords": [
+    "php",
+    "code-graph",
+    "tree-sitter",
+    "rag",
+    "ai-agents",
+    "llm",
+    "backup",
+    "git-hooks",
+    "cli"
+  ],
+  "type": "module",
+  "bin": {
+    "faststunt": "bin/faststunt.js"
+  },
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "bin",
+    "src",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "test": "node --test --no-warnings \"test/**/*.test.js\""
+  },
+  "author": "hardjunior (https://github.com/hardjunior)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hardjunior/faststunt.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hardjunior/faststunt/issues"
+  },
+  "homepage": "https://github.com/hardjunior/faststunt#readme",
+  "dependencies": {
+    "@langchain/textsplitters": "^1.0.2",
+    "archiver": "^8.0.0",
+    "tree-sitter-php": "^0.24.2",
+    "web-tree-sitter": "^0.27.2"
+  }
+}

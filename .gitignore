@@ -1,0 +1,25 @@
+# dependências
+node_modules/
+
+# credenciais e configuração local — NUNCA versionar
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+
+# dados gerados pelo faststunt (grafo, logs, histórico, lançadores de tarefas)
+data/
+faststunt.config.json
+GRAPH_REPORT.md
+*.lock
+
+# artefactos
+*.tgz
+*.zip
+*.zip.part
+*.log
+coverage/
+.DS_Store
+Thumbs.db

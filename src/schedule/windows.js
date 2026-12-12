@@ -1,0 +1,148 @@
+// Agendamento no Agendador de Tarefas do Windows (sobrevive a reinícios e não
+// precisa de nenhuma janela aberta). Cada tarefa é criada a partir de XML
+// para ligar opções que o "schtasks /SC" não dá:
+//   - StartWhenAvailable: se o PC estava desligado à hora, corre quando ligar;
+//   - corre também com bateria; nunca duas instâncias ao mesmo tempo;
+//   - lançador .vbs: sem janela de consola a piscar.
+// Corre com a sessão do utilizador (InteractiveToken): sem pedir senha e com
+// acesso às mesmas unidades (ex.: G: do Google Drive).
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+export const TAREFAS = {
+	backupRapido: { args: ['backup', '--modo', 'rapido', '--silencioso'], titulo: 'Backup rápido' },
+	backupCompleto: { args: ['backup', '--modo', 'completo', '--silencioso'], titulo: 'Backup completo' },
+	indexar: { args: ['indexar', '--silencioso'], titulo: 'Indexação RAG' },
+};
+
+const DIAS = { seg: 'Monday', ter: 'Tuesday', qua: 'Wednesday', qui: 'Thursday', sex: 'Friday', sab: 'Saturday', dom: 'Sunday' };
+
+function nomeTarefa(ctx, chave) {
+	const proj = String(ctx.cfg.projeto).replace(/[^\w-]/g, '_');
+	return `faststunt\\${proj}-${chave}`;
+}
+
+function binPath() {
+	return fileURLToPath(new URL('../../bin/faststunt.js', import.meta.url));
+}
+
+export function descrever(ag) {
+	if (!ag?.ativo) return 'desligada';
+	if (ag.tipo === 'horas') return `a cada ${ag.intervaloHoras} h a partir das ${ag.hora}`;
+	if (ag.tipo === 'semanal') return `às ${ag.hora} em ${(ag.dias || []).join(', ') || '(sem dias)'}`;
+	return `todos os dias às ${ag.hora}`;
+}
+
+const xmlEsc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export function gerarXml(ag, vbs, descricao) {
+	const hoje = new Date();
+	const p = (n) => String(n).padStart(2, '0');
+	const inicio = `${hoje.getFullYear()}-${p(hoje.getMonth() + 1)}-${p(hoje.getDate())}T${ag.hora || '00:00'}:00`;
+	let trigger;
+	if (ag.tipo === 'semanal') {
+		const dias = (ag.dias || []).map((d) => DIAS[d]).filter(Boolean);
+		if (!dias.length) throw new Error('agendamento semanal sem dias');
+		trigger = `<CalendarTrigger><StartBoundary>${inicio}</StartBoundary><Enabled>true</Enabled><ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek>${dias.map((d) => `<${d} />`).join('')}</DaysOfWeek></ScheduleByWeek></CalendarTrigger>`;
+	} else {
+		const rep = ag.tipo === 'horas' ? `<Repetition><Interval>PT${ag.intervaloHoras}H</Interval><Duration>P1D</Duration><StopAtDurationEnd>false</StopAtDurationEnd></Repetition>` : '';
+		trigger = `<CalendarTrigger>${rep}<StartBoundary>${inicio}</StartBoundary><Enabled>true</Enabled><ScheduleByDay><DaysInterval>1</DaysInterval></ScheduleByDay></CalendarTrigger>`;
+	}
+	return `<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo><Description>${xmlEsc(descricao)}</Description><Author>faststunt</Author></RegistrationInfo>
+  <Triggers>${trigger}</Triggers>
+  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <ExecutionTimeLimit>PT4H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author"><Exec><Command>wscript.exe</Command><Arguments>"${xmlEsc(vbs)}"</Arguments></Exec></Actions>
+</Task>`;
+}
+
+function escreverLancador(ctx, chave) {
+	const dir = path.join(ctx.dados, 'tarefas');
+	fs.mkdirSync(dir, { recursive: true });
+	const vbs = path.join(dir, `${chave}.vbs`);
+	const q = (s) => `""${s}""`; // aspas dentro de uma string VBScript
+	const cmd = [q(process.execPath), q(binPath()), ...TAREFAS[chave].args, '--config', q(ctx.file)].join(' ');
+	// Run(..., 0, False): janela escondida, não espera
+	fs.writeFileSync(vbs, `' gerado pelo faststunt - nao editar\r\nCreateObject("WScript.Shell").Run "${cmd}", 0, False\r\n`, 'latin1');
+	return vbs;
+}
+
+/** O que seria criado (sem tocar no sistema). */
+export function planear(ctx) {
+	return Object.keys(TAREFAS).map((k) => {
+		const ag = ctx.cfg.agendamento[k] || { ativo: false };
+		return {
+			chave: k,
+			tarefa: nomeTarefa(ctx, k),
+			titulo: TAREFAS[k].titulo,
+			ativo: !!ag.ativo,
+			descricao: descrever(ag),
+			comando: `faststunt ${TAREFAS[k].args.join(' ')}`,
+		};
+	});
+}
+
+function schtasks(args) {
+	const r = spawnSync('schtasks', args, { encoding: 'utf-8', windowsHide: true });
+	return { ok: r.status === 0, saida: `${r.stdout || ''}${r.stderr || ''}`.trim() };
+}
+
+/** Cria/atualiza as tarefas ligadas e remove as desligadas. */
+export function aplicar(ctx) {
+	if (process.platform !== 'win32') throw new Error('agendamento só implementado para Windows');
+	const res = [];
+	for (const p of planear(ctx)) {
+		if (!p.ativo) {
+			const r = schtasks(['/Delete', '/TN', p.tarefa, '/F']);
+			res.push({ tarefa: p.tarefa, acao: 'remover', ok: true, existia: r.ok });
+			continue;
+		}
+		try {
+			const vbs = escreverLancador(ctx, p.chave);
+			const xml = gerarXml(ctx.cfg.agendamento[p.chave], vbs, `${p.titulo} (${ctx.cfg.projeto}) — ${p.descricao}`);
+			const tmp = path.join(os.tmpdir(), `faststunt-${process.pid}-${p.chave}.xml`);
+			fs.writeFileSync(tmp, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(xml, 'utf16le')]));
+			const r = schtasks(['/Create', '/TN', p.tarefa, '/XML', tmp, '/F']);
+			fs.rmSync(tmp, { force: true });
+			res.push({ tarefa: p.tarefa, acao: 'criar', ok: r.ok, erro: r.ok ? null : r.saida });
+		} catch (e) {
+			res.push({ tarefa: p.tarefa, acao: 'criar', ok: false, erro: e.message });
+		}
+	}
+	return res;
+}
+
+export function removerTodas(ctx) {
+	return planear(ctx).map((p) => ({ tarefa: p.tarefa, ok: schtasks(['/Delete', '/TN', p.tarefa, '/F']).ok }));
+}
+
+/** Estado no Windows: existe? próxima execução? */
+export function estadoTarefas(ctx) {
+	return planear(ctx).map((p) => {
+		const r = schtasks(['/Query', '/TN', p.tarefa, '/FO', 'CSV', '/NH']);
+		if (!r.ok) return { ...p, instalada: false };
+		const cols = (r.saida.split(/\r?\n/)[0].match(/"([^"]*)"/g) || []).map((s) => s.slice(1, -1));
+		return { ...p, instalada: true, proxima: cols[1] || null, estadoWindows: cols[2] || null };
+	});
+}
+
+export function correrAgora(ctx, chave) {
+	return schtasks(['/Run', '/TN', nomeTarefa(ctx, chave)]);
+}
