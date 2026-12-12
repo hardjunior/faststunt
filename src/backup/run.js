@@ -173,6 +173,12 @@ function validarDump(d) {
 	for (const b of d.bases || []) if (!/^[A-Za-z0-9_$]+$/.test(b)) throw new Error(`dumpBd.bases: nome inválido ${b}`);
 }
 
+/** O container está a correr? (sem ele o dump falharia e levaria o backup todo atrás) */
+function containerAtivo(container) {
+	const r = spawnSync('docker', ['inspect', '-f', '{{.State.Running}}', container], { encoding: 'utf-8', windowsHide: true, timeout: 20000 });
+	return r.status === 0 && r.stdout.trim() === 'true';
+}
+
 /** Stream do mariadb-dump dentro do container. A senha fica no container (variável de ambiente dele). */
 function streamDump(d) {
 	validarDump(d);
@@ -307,7 +313,15 @@ export async function runBackup(ctx, { modo = 'rapido', simular = false, quiet =
 		const ficheiros = recolher(ctx, b.itens, avisar);
 		const bytes = ficheiros.reduce((s, f) => s + f.size, 0);
 		const digital = impressaoDigital(ficheiros);
-		const comDump = !!(m.dumpBd && b.dumpBd.ativo);
+		let comDump = !!(m.dumpBd && b.dumpBd.ativo);
+		if (comDump) {
+			validarDump(b.dumpBd);
+			if (!simular && !containerAtivo(b.dumpBd.container)) {
+				// os ficheiros continuam a ser guardados; só o dump fica para a próxima
+				avisar(`container ${b.dumpBd.container} parado: backup segue sem o dump da BD`);
+				comDump = false;
+			}
+		}
 		log(`[4] ${ficheiros.length} ficheiros, ${(bytes / 1048576).toFixed(1)} MB${comDump ? ' + dump da BD' : ''}`);
 
 		const estado = lerEstado(ctx);
