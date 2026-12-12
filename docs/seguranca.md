@@ -14,16 +14,28 @@
   atualizam o grafo. O único commit que faz é no **espelho** (`backup.gitEspelho`),
   que é um repositório separado, criado por ele.
 
-## Página de configuração (`faststunt ui`)
+## Painel (`faststunt ui`)
 
 - Escuta só em `127.0.0.1`.
-- A cada arranque gera um **código de acesso aleatório**. Vai no fragmento do URL
-  (`#t=...`), que nunca é enviado ao servidor nem fica em logs, e passa para o
-  `sessionStorage`. Toda a API exige esse código no cabeçalho `X-Faststunt-Token`,
-  comparado em tempo constante.
+- **Código de acesso aleatório** (24 bytes):
+  - Vai no fragmento do URL (`#t=...`), que nunca é enviado ao servidor nem fica
+    em logs. O painel tira-o logo da barra de endereço.
+  - Toda a API exige esse código no cabeçalho `X-Faststunt-Token`, comparado em
+    tempo constante.
+  - O código é **estável entre arranques**: fica em `<dados>/ui.json` (junto com a
+    porta e o pid) e no `localStorage` do navegador. Assim, uma página aberta volta
+    a ligar-se sozinha quando o painel reinicia.
+  - Quem consegue ler a pasta `dados` consegue usar o painel. Para invalidar o
+    código, corre `faststunt ui --novo-codigo`.
 - O cabeçalho `Host` é verificado, o que impede ataques de *DNS rebinding*.
-- Tem CSP restritiva (sem scripts inline, `frame-ancestors 'none'`) e só aceita
-  pedidos com corpo em JSON, até 1 MB.
+- CSP restritiva:
+  - scripts só do próprio servidor (`script-src 'self'`, sem inline);
+  - `frame-ancestors 'none'`, `form-action 'none'`, `base-uri 'none'`;
+  - `style-src` aceita estilos inline, porque o motor do mapa injeta o CSS dele.
+    Estilos não executam código.
+- Só aceita pedidos com corpo em JSON, até 1 MB.
+- O motor do mapa (`3d-force-graph`, MIT) é servido a partir do `node_modules`;
+  não há CDN.
 - Todo o conteúdo dinâmico entra na página por `textContent`, nunca `innerHTML`.
 - Os ids de log são validados (`^[\w-]+$`), o que impede *path traversal*.
 - As ações da página só lançam comandos fixos do faststunt, nunca comandos livres.

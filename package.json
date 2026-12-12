@@ -1,6 +1,6 @@
 {
   "name": "faststunt",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Code map for AI agents (AST graph + RAG + PHP method slicing), scheduled backups and git hooks — one installable CLI with a local config page.",
   "keywords": [
     "php",
@@ -48,6 +48,7 @@
   "homepage": "https://github.com/hardjunior/faststunt#readme",
   "dependencies": {
     "@langchain/textsplitters": "^1.0.2",
+    "3d-force-graph": "^1.80.3",
     "archiver": "^8.0.0",
     "tree-sitter-php": "^0.24.2",
     "web-tree-sitter": "^0.27.2"

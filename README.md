@@ -16,7 +16,16 @@ proteger esse projeto:
   espelho git.
 - **Agendamento automático** (Agendador de Tarefas do Windows) e **hooks do git** que
   mantêm tudo atualizado.
-- **Página de configuração** local (`faststunt ui`).
+- **Painel local** (`faststunt ui`):
+  - saúde do ambiente com dicas de correção;
+  - backups com gráfico de tamanhos, espaço nos destinos e sugestão de retenção;
+  - agenda do dia, incluindo as tarefas do Windows já existentes;
+  - histórico com logs.
+- **Mapa do projeto em 3D/2D**:
+  - classes, tabelas, views e rotas agrupadas por subsistema;
+  - pesquisa, «impacto de mudar», caminho entre dois nós e avisos;
+  - cores, tipos visíveis e vistas guardadas personalizáveis;
+  - abre o ficheiro no editor.
 
 Inspirado no [Graphify](https://github.com/Graphify-Labs/graphify): grafo por AST,
 perguntas `callers`/`callees`/`path`, relatório de hubs e hooks do git.
@@ -38,7 +47,7 @@ Na raiz do projeto:
 faststunt init --adaptador php-mvc   # cria faststunt.config.json e instala os hooks do git
 faststunt doctor                     # verifica o ambiente
 faststunt start                      # grafo + relatório + RAG em segundo plano
-faststunt ui                         # backup e agendamento numa página
+faststunt ui                         # painel: saúde, mapa 3D, backups e agenda
 ```
 
 ## Comandos
@@ -46,9 +55,10 @@ faststunt ui                         # backup e agendamento numa página
 | Comando | O que faz |
 |---|---|
 | `init [--adaptador php-mvc]` | cria `faststunt.config.json` e instala os hooks |
-| `start` | arranque: verifica, atualiza o grafo e o relatório, lança o RAG em segundo plano |
-| `doctor` | Node, git, hooks, Chroma, Ollama, destinos do backup, Docker |
-| `ui [--porta N]` | página de configuração em `http://127.0.0.1:4777` |
+| `start [--sem-painel]` | arranque: verifica, atualiza o grafo e o relatório, lança o RAG e o painel em segundo plano |
+| `doctor` | Node, git, hooks, Chroma, Ollama, destinos do backup, Docker, container da BD — com dica para cada falha |
+| `ui [--fundo] [--sem-abrir] [--porta N]` | painel em `http://127.0.0.1:4777`. Se já estiver a correr, reaproveita-o. `--fundo` deixa-o a correr sem janela |
+| `ui --parar` / `ui --novo-codigo` | para o painel / gera um novo código de acesso |
 | `mapa <ficheiro\|pasta>` | métodos com linhas e tokens; numa pasta, o peso de cada ficheiro |
 | `metodo <ficheiro> <m>... [--skeleton] [--no-doc]` | só o(s) método(s), com ou sem esqueleto da classe |
 | `grep <regex> [pasta]` | métodos cujo nome ou corpo casa o padrão |

@@ -1,7 +1,16 @@
-// Página de configuração — servidor HTTP local.
-// Segurança: só escuta em 127.0.0.1; a API exige um código aleatório gerado a
-// cada arranque (vai no #fragmento do URL, nunca no servidor de logs); o
-// cabeçalho Host é verificado (contra DNS rebinding); CSP sem scripts inline.
+// Painel do faststunt — servidor HTTP local.
+//
+// Segurança:
+//  - só escuta em 127.0.0.1;
+//  - a API exige um código de acesso aleatório (vai no #fragmento do URL, que
+//    o browser nunca envia ao servidor nem guarda em logs);
+//  - o cabeçalho Host é verificado (contra DNS rebinding);
+//  - CSP sem scripts inline; só JSON nos pedidos que mudam alguma coisa.
+//
+// Servidor residente: o código e a porta ficam em <dados>/ui.json, por isso o
+// endereço não muda entre arranques e "faststunt ui" reaproveita um servidor
+// que já esteja a correr (em vez de abrir um segundo, ou de a página ficar a
+// falar com um servidor que já não existe).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,11 +22,28 @@ import { lastRuns } from '../runs.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BIN = path.resolve(here, '../../bin/faststunt.js');
+
+/** O bundle do 3d-force-graph (dependência npm): procura-o subindo pastas (instalação local ou global). */
+function acharVendor() {
+	let dir = here;
+	for (;;) {
+		const f = path.join(dir, 'node_modules', '3d-force-graph', 'dist', '3d-force-graph.min.js');
+		if (fs.existsSync(f)) return f;
+		const up = path.dirname(dir);
+		if (up === dir) return null;
+		dir = up;
+	}
+}
+
 const STATIC = {
-	'/': ['index.html', 'text/html; charset=utf-8'],
-	'/app.js': ['app.js', 'text/javascript; charset=utf-8'],
-	'/app.css': ['app.css', 'text/css; charset=utf-8'],
+	'/': [path.join(here, 'index.html'), 'text/html; charset=utf-8'],
+	'/app.js': [path.join(here, 'app.js'), 'text/javascript; charset=utf-8'],
+	'/mapa.js': [path.join(here, 'mapa.js'), 'text/javascript; charset=utf-8'],
+	'/app.css': [path.join(here, 'app.css'), 'text/css; charset=utf-8'],
+	'/icone.svg': [path.join(here, 'icone.svg'), 'image/svg+xml'],
+	'/vendor/3d-force-graph.js': [acharVendor(), 'text/javascript; charset=utf-8'],
 };
+
 const ACOES = {
 	'backup-rapido': ['backup', '--modo', 'rapido', '--silencioso'],
 	'backup-completo': ['backup', '--modo', 'completo', '--silencioso'],
@@ -55,14 +81,45 @@ function lerCorpo(req, max = 1 << 20) {
 	});
 }
 
+// ------------------------------------------------------------ estado da página
+function infoDestinos(ctx) {
+	const b = ctx.cfg.backup;
+	return b.destinos.map((d) => {
+		const dir = ctx.abs(d);
+		const o = { caminho: d, acessivel: false };
+		try {
+			const s = fs.statfsSync(dir);
+			o.livre = s.bavail * s.bsize;
+			o.total = s.blocks * s.bsize;
+			const zips = fs
+				.readdirSync(dir)
+				.filter((f) => f.startsWith(b.nome + '_') && f.endsWith('.zip'))
+				.map((f) => {
+					const st = fs.statSync(path.join(dir, f));
+					return { nome: f, tamanho: st.size, data: st.mtime.toISOString() };
+				})
+				.sort((x, y) => (x.data < y.data ? -1 : 1));
+			o.acessivel = true;
+			o.nZips = zips.length;
+			o.ocupado = zips.reduce((s, z) => s + z.tamanho, 0);
+			o.zips = zips.slice(-60);
+		} catch (e) {
+			o.erro = e.code === 'ENOENT' ? 'pasta não encontrada' : e.message;
+		}
+		return o;
+	});
+}
+
 async function estado(ctx) {
 	const sched = await import('../schedule/windows.js');
 	const hooks = await import('../hooks/git.js');
 	let tarefas = [];
+	let externas = [];
 	let hooksEstado = [];
 	let grafo = null;
 	try {
 		tarefas = process.platform === 'win32' ? sched.estadoTarefas(ctx) : sched.planear(ctx);
+		externas = sched.tarefasExternas(ctx);
 	} catch (e) {
 		tarefas = [{ erro: e.message }];
 	}
@@ -74,8 +131,8 @@ async function estado(ctx) {
 	try {
 		const { openGraph, getMeta } = await import('../graph/store.js');
 		const db = openGraph(ctx.dados);
-		const c = db.prepare("SELECT (SELECT COUNT(*) FROM files) f, (SELECT COUNT(*) FROM symbols) s, (SELECT COUNT(*) FROM edges) e, (SELECT COUNT(*) FROM symbols WHERE kind='rota') r").get();
-		grafo = { ficheiros: c.f, simbolos: c.s, arestas: c.e, rotas: c.r, atualizado: getMeta(db, 'atualizado') };
+		const c = db.prepare("SELECT (SELECT COUNT(*) FROM files) f, (SELECT COUNT(*) FROM symbols WHERE kind IN ('class','interface','trait','enum')) c, (SELECT COUNT(*) FROM symbols WHERE kind='method') m, (SELECT COUNT(*) FROM edges) e, (SELECT COUNT(*) FROM symbols WHERE kind='rota') r").get();
+		grafo = { ficheiros: c.f, classes: c.c, metodos: c.m, arestas: c.e, rotas: c.r, atualizado: getMeta(db, 'atualizado') };
 		db.close();
 	} catch {
 		/* sem grafo ainda */
@@ -90,34 +147,135 @@ async function estado(ctx) {
 		projeto: ctx.cfg.projeto,
 		configFile: ctx.file,
 		raiz: ctx.raiz,
+		plataforma: process.platform,
 		config: ctx.raw,
 		efetiva: ctx.cfg,
 		defaults: DEFAULTS,
 		tarefas,
+		externas,
 		hooks: hooksEstado,
 		grafo,
 		backup: backupEstado,
-		runs: lastRuns(ctx.dados, 40),
+		destinos: infoDestinos(ctx),
+		runs: lastRuns(ctx.dados, 80),
+		servidor: { pid: process.pid, desde: INICIO },
 	};
 }
 
-export async function startUi(ctx0, { porta, abrir = true } = {}) {
+const INICIO = new Date().toISOString();
+
+// ------------------------------------------------------------ servidor residente
+const ficheiroUi = (ctx) => path.join(ctx.dados, 'ui.json');
+
+function lerUi(ctx) {
+	try {
+		return JSON.parse(fs.readFileSync(ficheiroUi(ctx), 'utf-8'));
+	} catch {
+		return null;
+	}
+}
+
+async function ping(porta, token, ms = 1500) {
+	if (!porta || !token) return null;
+	const ac = new AbortController();
+	const t = setTimeout(() => ac.abort(), ms);
+	try {
+		const r = await fetch(`http://127.0.0.1:${porta}/api/ping`, { headers: { 'X-Faststunt-Token': token }, signal: ac.signal });
+		return r.ok ? await r.json() : null;
+	} catch {
+		return null;
+	} finally {
+		clearTimeout(t);
+	}
+}
+
+const enderecoDe = (porta, token) => `http://127.0.0.1:${porta}/#t=${token}`;
+
+function abrirBrowser(url) {
+	if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '""', url.replace(/&/g, '^&')], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+	else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+}
+
+/**
+ * faststunt ui
+ *   (sem opções)   reaproveita o servidor que estiver a correr; senão, este processo passa a ser o servidor
+ *   fundo          lança o servidor num processo à parte (sem janela) e volta logo
+ *   parar          pára o servidor que estiver a correr
+ *   novoCodigo     gera um código de acesso novo (o endereço antigo deixa de funcionar)
+ */
+export async function startUi(ctx0, { porta, abrir = true, fundo = false, parar = false, novoCodigo = false, silencioso = false } = {}) {
+	const ctx = ctx0;
+	const say = silencioso ? () => {} : console.log;
+	const st = lerUi(ctx);
+	const port = porta || st?.porta || ctx.cfg.ui.porta || 4777;
+	const vivo = st && (await ping(st.porta, st.token));
+
+	if (parar || (vivo && novoCodigo)) {
+		if (vivo) {
+			try {
+				process.kill(vivo.pid);
+			} catch {
+				/* já tinha saído */
+			}
+			say(`painel parado (pid ${vivo.pid})`);
+		} else if (parar) say('o painel não estava a correr');
+		if (parar) return { ok: true };
+		await new Promise((r) => setTimeout(r, 400));
+	} else if (vivo) {
+		const endereco = enderecoDe(st.porta, st.token);
+		say(`faststunt · ${ctx.cfg.projeto} · o painel já está a correr:\n  ${endereco}`);
+		if (abrir) abrirBrowser(endereco);
+		return { ok: true, endereco, jaAtivo: true };
+	}
+
+	if (fundo) {
+		const args = [BIN, 'ui', '--sem-abrir', '--config', ctx.file, '--porta', String(port)];
+		if (novoCodigo) args.push('--novo-codigo');
+		spawn(process.execPath, args, { detached: true, stdio: 'ignore', windowsHide: true, cwd: ctx.raiz }).unref();
+		for (let i = 0; i < 40; i++) {
+			await new Promise((r) => setTimeout(r, 200));
+			const s = lerUi(ctx);
+			if (s && (await ping(s.porta, s.token, 800))) {
+				const endereco = enderecoDe(s.porta, s.token);
+				say(`faststunt · ${ctx.cfg.projeto} · painel em segundo plano:\n  ${endereco}`);
+				if (abrir) abrirBrowser(endereco);
+				return { ok: true, endereco };
+			}
+		}
+		say('[ERRO] o painel não arrancou em 8 s — corre "faststunt ui" para ver o erro');
+		return { ok: false };
+	}
+
+	return servir(ctx, { port, token: (!novoCodigo && st?.token) || crypto.randomBytes(24).toString('hex'), abrir, say });
+}
+
+async function servir(ctx0, { port, token, abrir, say }) {
 	let ctx = ctx0;
 	const reload = () => (ctx = loadConfig(ctx.file));
-	const port = porta || ctx.cfg.ui.porta || 4777;
-	const token = crypto.randomBytes(24).toString('hex');
 	const tokenBuf = Buffer.from(token);
 	const hostsOk = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
 	const send = (res, status, body, type = 'application/json; charset=utf-8') => {
 		res.writeHead(status, {
 			'Content-Type': type,
-			'Cache-Control': 'no-store',
+			'Cache-Control': type.startsWith('application/json') ? 'no-store' : 'no-cache',
 			'X-Content-Type-Options': 'nosniff',
 			'Referrer-Policy': 'no-referrer',
-			'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+			'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
 		});
 		res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
+	};
+
+	const comGrafo = async (fn) => {
+		const { buildGraph } = await import('../graph/build.js');
+		const { openGraph } = await import('../graph/store.js');
+		await buildGraph(ctx, { log: () => {} }); // incremental: ~50 ms
+		const db = openGraph(ctx.dados);
+		try {
+			return fn(db);
+		} finally {
+			db.close();
+		}
 	};
 
 	const server = http.createServer(async (req, res) => {
@@ -126,19 +284,24 @@ export async function startUi(ctx0, { porta, abrir = true } = {}) {
 			const url = new URL(req.url, `http://${req.headers.host}`);
 			if (req.method === 'GET' && STATIC[url.pathname]) {
 				const [f, type] = STATIC[url.pathname];
-				return send(res, 200, fs.readFileSync(path.join(here, f), 'utf-8'), type);
+				if (!f || !fs.existsSync(f)) return send(res, 404, { erro: 'ficheiro em falta (reinstala o faststunt)' });
+				return send(res, 200, fs.readFileSync(f), type);
 			}
 			if (!url.pathname.startsWith('/api/')) return send(res, 404, { erro: 'não existe' });
 
 			const dado = Buffer.from(String(req.headers['x-faststunt-token'] || ''));
-			if (dado.length !== tokenBuf.length || !crypto.timingSafeEqual(dado, tokenBuf)) return send(res, 401, { erro: 'código de acesso inválido — abre a página pelo endereço que o faststunt mostrou' });
+			if (dado.length !== tokenBuf.length || !crypto.timingSafeEqual(dado, tokenBuf)) return send(res, 401, { erro: 'código de acesso inválido — abre o painel pelo endereço que o comando "faststunt ui" mostra' });
 			if (req.method !== 'GET' && !String(req.headers['content-type'] || '').startsWith('application/json')) return send(res, 415, { erro: 'só JSON' });
 
 			const rota = `${req.method} ${url.pathname}`;
 			switch (rota) {
+				case 'GET /api/ping':
+					return send(res, 200, { ok: true, projeto: ctx.cfg.projeto, pid: process.pid, desde: INICIO });
 				case 'GET /api/estado':
 					reload();
 					return send(res, 200, await estado(ctx));
+				case 'GET /api/runs':
+					return send(res, 200, { runs: lastRuns(ctx.dados, 30) });
 				case 'PUT /api/config': {
 					const raw = await lerCorpo(req);
 					const erros = validateConfig(raw);
@@ -156,7 +319,7 @@ export async function startUi(ctx0, { porta, abrir = true } = {}) {
 					const { acao } = await lerCorpo(req);
 					if (!ACOES[acao]) return send(res, 400, { erro: 'ação desconhecida' });
 					reload();
-					return send(res, 200, { ok: true, pid: lancar(ctx, ACOES[acao]) });
+					return send(res, 200, { ok: true, desde: new Date().toISOString(), pid: lancar(ctx, ACOES[acao]) });
 				}
 				case 'POST /api/hooks': {
 					const { acao } = await lerCorpo(req);
@@ -168,6 +331,7 @@ export async function startUi(ctx0, { porta, abrir = true } = {}) {
 					return send(res, 200, { ok: true, linhas });
 				}
 				case 'POST /api/doctor': {
+					reload();
 					const { doctor } = await import('../doctor.js');
 					return send(res, 200, { verificacoes: await doctor(ctx) });
 				}
@@ -179,6 +343,21 @@ export async function startUi(ctx0, { porta, abrir = true } = {}) {
 					const linhas = fs.readFileSync(f, 'utf-8').split('\n');
 					return send(res, 200, { linhas: linhas.slice(-600) });
 				}
+				case 'GET /api/mapa': {
+					const { dadosMapa } = await import('../graph/mapa.js');
+					return send(res, 200, await comGrafo((db) => dadosMapa(db, ctx)));
+				}
+				case 'GET /api/mapa/no': {
+					const { detalheNo } = await import('../graph/mapa.js');
+					const r = await comGrafo((db) => detalheNo(db, ctx, String(url.searchParams.get('id') || '')));
+					return r ? send(res, 200, r) : send(res, 404, { erro: 'nó não encontrado' });
+				}
+				case 'GET /api/mapa/impacto': {
+					const { impactoNo } = await import('../graph/mapa.js');
+					const prof = Math.min(6, Math.max(1, Number(url.searchParams.get('prof')) || 3));
+					const r = await comGrafo((db) => impactoNo(db, ctx, String(url.searchParams.get('id') || ''), prof));
+					return r ? send(res, 200, r) : send(res, 404, { erro: 'nó não encontrado' });
+				}
 				default:
 					return send(res, 404, { erro: 'não existe' });
 			}
@@ -187,12 +366,20 @@ export async function startUi(ctx0, { porta, abrir = true } = {}) {
 		}
 	});
 
-	await new Promise((ok, ko) => {
-		server.once('error', ko);
-		server.listen(port, '127.0.0.1', ok);
-	});
-	const endereco = `http://127.0.0.1:${port}/#t=${token}`;
-	console.log(`faststunt · ${ctx.cfg.projeto} · página de configuração:\n  ${endereco}\n(Ctrl+C para fechar)`);
-	if (abrir && process.platform === 'win32') spawn('cmd', ['/c', 'start', '""', endereco.replace(/&/g, '^&')], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+	try {
+		await new Promise((ok, ko) => {
+			server.once('error', ko);
+			server.listen(port, '127.0.0.1', ok);
+		});
+	} catch (e) {
+		if (e.code === 'EADDRINUSE') throw new Error(`a porta ${port} está ocupada por outro programa — muda "ui.porta" na configuração ou usa --porta`);
+		throw e;
+	}
+	fs.mkdirSync(ctx.dados, { recursive: true });
+	fs.writeFileSync(ficheiroUi(ctx), JSON.stringify({ porta: port, token, pid: process.pid, projeto: ctx.cfg.projeto, desde: INICIO }, null, 2));
+
+	const endereco = enderecoDe(port, token);
+	say(`faststunt · ${ctx.cfg.projeto} · painel:\n  ${endereco}\n(Ctrl+C para fechar; "faststunt ui --fundo" deixa-o a correr sem janela)`);
+	if (abrir) abrirBrowser(endereco);
 	return { server, endereco, token };
 }

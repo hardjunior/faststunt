@@ -57,7 +57,26 @@ Só é preciso escrever o que muda. O resto usa os valores por omissão de
 |---|---|---|
 | `projeto` | `"projeto"` | nome curto; aparece nos nomes das tarefas agendadas |
 | `dados` | `"data/faststunt"` | onde ficam grafo, logs, histórico e estado. Pode apagar-se: regenera-se |
-| `ui.porta` | `4777` | porta da página (só em 127.0.0.1) |
+| `ui.porta` | `4777` | porta do painel (só em 127.0.0.1) |
+| `ui.tema` | `"escuro"` | tema inicial (`escuro` ou `claro`); o botão «Tema» muda-o por navegador |
+| `ui.editor` | `"vscode://file/{ficheiro}:{linha}"` | endereço para abrir um ficheiro no editor a partir do mapa. Outros exemplos: `cursor://file/{ficheiro}:{linha}`, `phpstorm://open?file={ficheiro}&line={linha}`. `javascript:`/`data:` são recusados |
+
+### `ui.mapa`: o mapa do projeto
+
+O mapa guarda aqui as escolhas feitas no painel com «Guardar como padrão» e «Guardar vista».
+
+| Chave | Omissão | Descrição |
+|---|---|---|
+| `dimensoes` | `3` | `3` ou `2` |
+| `agrupar` | `"comunidade"` | `comunidade` (subsistemas detetados pelas ligações), `tipo` ou `pasta` |
+| `colorir` | `"tipo"` | `tipo` ou `grupo` |
+| `ocultar` | `["migracao","teste"]` | tipos escondidos ao abrir (`controller`, `model`, `service`, `helper`, `classe`, `tabela`, `view`, `rota`, ...) |
+| `tamanho` | `1` | escala dos nós |
+| `etiquetas` | `true` | nomes dos nós mais ligados sempre visíveis |
+| `hub` | `25` | a partir de quantas ligações um nó é «ponte»: não entra na deteção de subsistemas, para não juntar tudo num só |
+| `cores` | `{}` | cor por tipo, ex. `{ "controller": "#4f8cff" }` (só `#rrggbb`) |
+| `tipos` | `[]` | tipos extra pelo caminho do ficheiro, testados antes dos padrões: `[{ "tipo": "repositorio", "padrao": "/Repositories?/i" }]` |
+| `vistas` | `[]` | vistas guardadas: `{ nome, pesquisa, ocultar, agrupar, colorir }` |
 
 ### `codigo`: o que entra no grafo
 

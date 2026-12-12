@@ -33,8 +33,9 @@ Uso: faststunt <comando> [argumentos] [--json] [--config <ficheiro>]
 Projeto
   init [--adaptador php-mvc]     cria faststunt.config.json e instala os hooks do git
   doctor                        verifica Node, git, Chroma, Ollama, destinos do backup
-  start                         arranque: grafo + RAG (em fundo) + relatório
-  ui [--porta N]                página de configuração em http://127.0.0.1
+  start                         arranque: grafo + RAG (em fundo) + relatório + painel
+  ui [--fundo] [--sem-abrir]    painel (backup, agendamento, mapa 3D) em http://127.0.0.1
+     [--parar] [--novo-codigo]  reaproveita o servidor se já estiver a correr
 
 Recorte de código (sem ler ficheiros inteiros)
   mapa <ficheiro|pasta>         métodos com linhas e tokens (pasta: peso por ficheiro)
@@ -88,7 +89,7 @@ export async function main(argv) {
 		case 'doctor': {
 			const { doctor } = await import('./doctor.js');
 			const r = await doctor(ctxFrom(fl));
-			emit(fl, r, r.map((c) => `${c.ok ? '[OK]   ' : c.aviso ? '[AVISO]' : '[ERRO] '} ${c.nome}: ${c.detalhe}`));
+			emit(fl, r, r.map((c) => `${c.ok ? '[OK]   ' : c.aviso ? '[AVISO]' : '[ERRO] '} ${c.nome}: ${c.detalhe}${c.dica ? `\n          -> ${c.dica}` : ''}`));
 			return r.some((c) => !c.ok && !c.aviso) ? 1 : 0;
 		}
 		case 'start': {
@@ -97,8 +98,9 @@ export async function main(argv) {
 		}
 		case 'ui': {
 			const { startUi } = await import('./ui/server.js');
-			await startUi(ctxFrom(fl), { porta: fl.porta ? Number(fl.porta) : undefined, abrir: !fl['sem-abrir'] });
-			return new Promise(() => {}); // fica a correr
+			const r = await startUi(ctxFrom(fl), { porta: fl.porta ? Number(fl.porta) : undefined, abrir: !fl['sem-abrir'], fundo: !!fl.fundo, parar: !!fl.parar, novoCodigo: !!fl['novo-codigo'] });
+			if (r.server) return new Promise(() => {}); // este processo é o servidor: fica a correr
+			return r.ok === false ? 1 : 0; // já havia um a correr / lançado em segundo plano / parado
 		}
 
 		// ------------------------------------------------------- recorte php

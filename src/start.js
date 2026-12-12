@@ -16,7 +16,7 @@ export async function start(ctx, fl = {}) {
 
 	const checks = await doctor(ctx);
 	const maus = checks.filter((c) => !c.ok);
-	for (const c of maus) console.log(`${c.aviso ? '[AVISO]' : '[ERRO] '} ${c.nome}: ${c.detalhe}`);
+	for (const c of maus) console.log(`${c.aviso ? '[AVISO]' : '[ERRO] '} ${c.nome}: ${c.detalhe}${c.dica ? `\n          -> ${c.dica}` : ''}`);
 	if (!maus.length) console.log('[OK] ambiente sem problemas');
 
 	if (ctx.cfg.hooks.git && checks.some((c) => c.nome === 'Hooks do git' && !c.ok)) {
@@ -47,6 +47,17 @@ export async function start(ctx, fl = {}) {
 		const { lancarEmFundo } = await import('./rag/index.js');
 		lancarEmFundo(ctx, null, false);
 	} else if (ctx.cfg.rag.ativo) console.log('[AVISO] RAG não lançado (Chroma/Ollama indisponível)');
+
+	// painel sempre disponível (reaproveita o que já estiver a correr)
+	if (!fl['sem-painel']) {
+		try {
+			const { startUi } = await import('./ui/server.js');
+			const r = await startUi(ctx, { fundo: true, abrir: false, silencioso: true });
+			if (r.endereco) console.log(`[OK] painel: ${r.endereco}`);
+		} catch (e) {
+			console.log(`[AVISO] painel não arrancou: ${e.message}`);
+		}
+	}
 
 	console.log(`== pronto em ${((Date.now() - t0) / 1000).toFixed(1)} s (grafo: ${st.reanalisados} ficheiro(s) atualizados)`);
 	return maus.some((c) => !c.aviso) ? 1 : 0;

@@ -53,7 +53,25 @@ export const DEFAULTS = {
 		backupCompleto: { ativo: false, tipo: 'diario', hora: '23:00', dias: [] },
 		indexar: { ativo: false, tipo: 'diario', hora: '08:30', dias: [] },
 	},
-	ui: { porta: 4777 },
+	ui: {
+		porta: 4777,
+		tema: 'escuro',
+		// link "abrir no editor" do mapa: {ficheiro} e {linha} (ex.: "cursor://file/{ficheiro}:{linha}")
+		editor: 'vscode://file/{ficheiro}:{linha}',
+		// Mapa do projeto (separador "Mapa" da página)
+		mapa: {
+			dimensoes: 3, // 3 ou 2
+			agrupar: 'comunidade', // comunidade | tipo | pasta
+			colorir: 'tipo', // tipo | grupo
+			ocultar: ['migracao', 'teste'], // tipos escondidos ao abrir
+			tamanho: 1, // escala do tamanho dos nós
+			etiquetas: true, // nomes dos nós mais ligados sempre visíveis
+			hub: 25, // a partir de quantas ligações um nó é "ponte" (não puxa grupos)
+			cores: {}, // { "controller": "#4f8cff", ... } sobrepõe as cores do tema
+			tipos: [], // [{ "tipo": "repositorio", "padrao": "/Repositories?/" }] tipos extra pelo caminho
+			vistas: [], // [{ "nome": "Via Verde", "pesquisa": "viaverde", "ocultar": [...] }]
+		},
+	},
 };
 
 function isObj(v) {
@@ -120,5 +138,17 @@ export function validateConfig(raw) {
 	}
 	const porta = raw.ui?.porta;
 	if (porta !== undefined && !(Number.isInteger(porta) && porta > 1024 && porta < 65536)) erros.push('ui.porta inválida');
+	const ed = raw.ui?.editor;
+	if (ed !== undefined && (typeof ed !== 'string' || !/^[a-z][a-z0-9+.-]*:\/\//i.test(ed) || /^(javascript|data|vbscript):/i.test(ed))) erros.push('ui.editor tem de ser um endereço como vscode://file/{ficheiro}:{linha}');
+	const mp = raw.ui?.mapa;
+	if (mp !== undefined) {
+		if (!isObj(mp)) erros.push('ui.mapa tem de ser um objeto');
+		else {
+			if (mp.dimensoes !== undefined && ![2, 3].includes(mp.dimensoes)) erros.push('ui.mapa.dimensoes tem de ser 2 ou 3');
+			if (mp.agrupar !== undefined && !['comunidade', 'tipo', 'pasta'].includes(mp.agrupar)) erros.push('ui.mapa.agrupar: comunidade, tipo ou pasta');
+			for (const [k, v] of Object.entries(mp.cores || {})) if (!/^#[0-9a-f]{6}$/i.test(v)) erros.push(`ui.mapa.cores.${k} tem de ser #rrggbb`);
+			if (mp.vistas !== undefined && !Array.isArray(mp.vistas)) erros.push('ui.mapa.vistas tem de ser uma lista');
+		}
+	}
 	return erros;
 }

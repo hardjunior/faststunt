@@ -1,140 +1,292 @@
 <!DOCTYPE html>
-<html lang="pt">
+<html lang="pt" data-tema="escuro">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>faststunt</title>
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<header class="topo">
+<div id="ligacao" class="ligacao" hidden>
+  <span class="pulso"></span>
   <div>
-    <h1>faststunt <span id="projeto" class="projeto"></span></h1>
-    <p class="sub" id="configFile"></p>
+    <b>O painel perdeu a ligação ao faststunt.</b>
+    <span id="ligacao-texto">A tentar de novo…</span>
   </div>
-  <div class="acoes-topo">
-    <button type="button" data-acao-doctor class="sec">Verificar ambiente</button>
-    <button type="button" id="recarregar" class="sec">Atualizar</button>
+  <code id="ligacao-cmd">faststunt ui</code>
+  <button type="button" class="bt fantasma" id="ligacao-copiar">Copiar comando</button>
+</div>
+
+<aside class="lado">
+  <div class="marca">
+    <img src="/icone.svg" alt="" width="30" height="30">
+    <div>
+      <b>faststunt</b>
+      <small id="projeto">—</small>
+    </div>
   </div>
-</header>
+  <nav id="nav">
+    <button type="button" data-vista="inicio" class="ativo"><span class="ic">◉</span>Início</button>
+    <button type="button" data-vista="mapa"><span class="ic">✦</span>Mapa do projeto</button>
+    <button type="button" data-vista="backups"><span class="ic">⛁</span>Backups</button>
+    <button type="button" data-vista="agenda"><span class="ic">◷</span>Agendamento</button>
+    <button type="button" data-vista="codigo"><span class="ic">⌘</span>Código e RAG</button>
+    <button type="button" data-vista="historico"><span class="ic">☰</span>Histórico</button>
+    <button type="button" data-vista="avancado"><span class="ic">⚙</span>Avançado</button>
+  </nav>
+  <div class="rodape-lado">
+    <div class="servidor"><span id="ponto" class="ponto"></span><span id="servidor-txt">a ligar…</span></div>
+    <button type="button" class="bt fantasma pequeno" id="tema" title="Mudar tema">◐ Tema</button>
+  </div>
+</aside>
 
-<div id="aviso" class="aviso" hidden></div>
-
-<main>
-  <section class="cartao" id="resumo">
-    <h2>Estado</h2>
-    <div class="grelha-resumo">
-      <div><span class="rotulo">Grafo</span><strong id="r-grafo">—</strong><small id="r-grafo-quando"></small></div>
-      <div><span class="rotulo">Último backup</span><strong id="r-backup">—</strong><small id="r-backup-quando"></small></div>
-      <div><span class="rotulo">Hooks do git</span><strong id="r-hooks">—</strong></div>
-      <div><span class="rotulo">Tarefas agendadas</span><strong id="r-tarefas">—</strong></div>
-    </div>
-    <ul id="doctor" class="doctor" hidden></ul>
-  </section>
-
-  <section class="cartao">
-    <h2>Backup</h2>
-    <p class="ajuda">Onde guardar, quanto guardar e o que faz cada modo. O modo <b>rápido</b> só junta ficheiros e espelho do <code>.agent</code>; o <b>completo</b> acrescenta o pré-flight, a sincronização para as outras máquinas e (se ligado) o dump da base de dados.</p>
-
-    <h3>Destinos</h3>
-    <ul id="destinos" class="lista-edit"></ul>
-    <div class="linha">
-      <input type="text" id="novoDestino" placeholder="ex.: G:/O meu disco/Backups  ou  E:/Backups">
-      <button type="button" id="addDestino" class="sec">Adicionar destino</button>
-    </div>
-
-    <div class="campos">
-      <label>Pasta local de trabalho
-        <input type="text" id="b-local" placeholder=".">
-        <small>onde o zip é criado antes de ser copiado (apagado depois de enviado)</small>
-      </label>
-      <label>Manter os últimos
-        <input type="number" id="b-manter" min="0" step="1">
-        <small>backups em cada destino · 0 = guardar todos</small>
-      </label>
-      <label class="check"><input type="checkbox" id="b-saltar"> Não gerar zip quando nada mudou</label>
-      <label class="check"><input type="checkbox" id="b-docker"> Parar o Docker durante o backup
-        <small>normalmente desnecessário: nada do que se copia depende dele</small></label>
-      <label class="check"><input type="checkbox" id="b-preflight"> Pré-flight (modo completo)</label>
-      <label class="check"><input type="checkbox" id="b-sync"> Sincronizar outras máquinas (modo completo)</label>
-      <label class="check"><input type="checkbox" id="b-espelho"> Espelho git do <code id="b-espelho-origem"></code></label>
-      <label class="check"><input type="checkbox" id="b-dump"> Dump da base de dados (modo completo, sem parar nada)</label>
-      <label>Container da BD
-        <input type="text" id="b-container" placeholder="nome do container (docker ps)">
-        <small>a senha é lida dentro do container — nunca passa por aqui</small>
-      </label>
-    </div>
-
-    <details>
-      <summary>O que entra no backup (<span id="n-itens">0</span> itens)</summary>
-      <table class="tabela">
-        <thead><tr><th>Origem</th><th>Destino no zip</th><th>Excluir</th><th>Opcional</th><th></th></tr></thead>
-        <tbody id="itens"></tbody>
-      </table>
-      <button type="button" id="addItem" class="sec">Adicionar item</button>
-    </details>
-
-    <div class="botoes">
-      <button type="button" id="guardar1">Guardar configuração</button>
-      <button type="button" class="sec" data-acao="backup-rapido">Backup rápido agora</button>
-      <button type="button" class="sec" data-acao="backup-completo">Backup completo agora</button>
-      <button type="button" class="sec" data-acao="backup-simular">Simular (não escreve nada)</button>
-    </div>
-  </section>
-
-  <section class="cartao">
-    <h2>Agendamento automático</h2>
-    <p class="ajuda">As tarefas ficam no Agendador de Tarefas do Windows: correm sem nenhuma janela aberta e, se o PC estiver desligado à hora marcada, correm assim que ligar.</p>
-    <div id="agendamento" class="agenda"></div>
-    <div class="botoes">
-      <button type="button" id="aplicarAgenda">Guardar e aplicar agendamento</button>
-    </div>
-  </section>
-
-  <section class="cartao duas">
-    <div>
-      <h2>Mapa de código e RAG</h2>
-      <p class="ajuda">O grafo atualiza-se sozinho a cada pergunta e a cada commit. O RAG reindexa em segundo plano depois de cada commit (se os hooks estiverem instalados).</p>
-      <label class="check"><input type="checkbox" id="rag-ativo"> RAG ligado (Chroma + Ollama)</label>
-      <label class="check"><input type="checkbox" id="rag-fundo"> Reindexar o RAG depois de cada commit</label>
-      <ul id="colecoes" class="mini"></ul>
-      <div class="botoes">
-        <button type="button" class="sec" data-acao="grafo">Atualizar grafo</button>
-        <button type="button" class="sec" data-acao="relatorio">Gerar GRAPH_REPORT.md</button>
-        <button type="button" class="sec" data-acao="indexar">Indexar RAG agora</button>
+<main id="conteudo">
+  <!-- ================================================================ INÍCIO -->
+  <section class="vista" data-vista="inicio">
+    <header class="cab">
+      <div>
+        <h1 id="saudacao">Olá!</h1>
+        <p class="sub" id="resumo-saude">A verificar o ambiente…</p>
       </div>
-    </div>
-    <div>
-      <h2>Hooks do git</h2>
-      <ul id="hooks" class="mini"></ul>
-      <div class="botoes">
-        <button type="button" class="sec" data-hooks="instalar">Instalar / atualizar</button>
-        <button type="button" class="sec" data-hooks="remover">Remover</button>
+      <div class="acoes">
+        <button type="button" class="bt" id="verificar">↻ Verificar ambiente</button>
       </div>
+    </header>
+
+    <div class="kpis">
+      <article class="kpi">
+        <span class="rot">Último backup</span>
+        <strong id="k-backup">—</strong>
+        <small id="k-backup-sub"></small>
+      </article>
+      <article class="kpi">
+        <span class="rot">Próximo backup</span>
+        <strong id="k-proximo">—</strong>
+        <small id="k-proximo-sub"></small>
+      </article>
+      <article class="kpi">
+        <span class="rot">Mapa do código</span>
+        <strong id="k-mapa">—</strong>
+        <small id="k-mapa-sub"></small>
+      </article>
+      <article class="kpi">
+        <span class="rot">Espaço no destino</span>
+        <strong id="k-espaco">—</strong>
+        <div class="barra"><i id="k-espaco-barra"></i></div>
+        <small id="k-espaco-sub"></small>
+      </article>
+    </div>
+
+    <div class="duas-col">
+      <section class="cartao">
+        <div class="cartao-cab">
+          <h2>Saúde do ambiente</h2>
+          <div class="anel" id="anel"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" class="fundo-anel"/><circle cx="18" cy="18" r="15.9" class="valor-anel" id="anel-valor"/></svg><span id="anel-txt">—</span></div>
+        </div>
+        <div id="saude" class="saude"></div>
+      </section>
+      <section class="cartao">
+        <div class="cartao-cab"><h2>Atividade recente</h2><button type="button" class="bt fantasma pequeno" data-ir="historico">ver tudo →</button></div>
+        <ol id="atividade" class="linha-tempo"></ol>
+      </section>
+    </div>
+
+    <section class="cartao">
+      <div class="cartao-cab"><h2>Ações rápidas</h2></div>
+      <div class="acoes-grandes">
+        <button type="button" class="acao-grande" data-acao="backup-rapido"><span>⚡</span><b>Backup rápido</b><small>ficheiros + espelho do .agent</small></button>
+        <button type="button" class="acao-grande" data-acao="backup-completo"><span>⛁</span><b>Backup completo</b><small>inclui o que ligaste no modo completo</small></button>
+        <button type="button" class="acao-grande" data-acao="grafo"><span>✦</span><b>Atualizar mapa</b><small>só os ficheiros alterados</small></button>
+        <button type="button" class="acao-grande" data-acao="indexar"><span>⌕</span><b>Indexar RAG</b><small>em segundo plano</small></button>
+      </div>
+    </section>
+  </section>
+
+  <!-- ================================================================ MAPA -->
+  <section class="vista vista-mapa" data-vista="mapa" hidden>
+    <div id="mapa-palco" class="mapa-palco"></div>
+    <div id="mapa-etiquetas" class="mapa-etiquetas"></div>
+    <div id="mapa-carregar" class="mapa-carregar"><span class="girar"></span> a preparar o mapa…</div>
+
+    <div class="mapa-painel mapa-esq">
+      <div class="pesquisa">
+        <input type="search" id="m-pesquisa" placeholder="Procurar classe, tabela, view, rota…" autocomplete="off">
+        <ul id="m-sugestoes" class="sugestoes" hidden></ul>
+      </div>
+      <div class="m-linha">
+        <div class="segmentado" id="m-dim"><button type="button" data-v="3">3D</button><button type="button" data-v="2">2D</button></div>
+        <select id="m-agrupar" title="Agrupar">
+          <option value="comunidade">Agrupar: subsistemas</option>
+          <option value="tipo">Agrupar: tipo</option>
+          <option value="pasta">Agrupar: pasta</option>
+        </select>
+      </div>
+      <div class="m-linha">
+        <select id="m-colorir" title="Cor">
+          <option value="tipo">Cor por tipo</option>
+          <option value="grupo">Cor por grupo</option>
+        </select>
+        <select id="m-vista" title="Vistas guardadas"><option value="">Vistas guardadas…</option></select>
+      </div>
+      <div id="m-tipos" class="chips"></div>
+      <details class="m-mais">
+        <summary>Personalizar</summary>
+        <label class="interruptor"><input type="checkbox" id="m-etiquetas"><span></span>Nomes dos nós mais ligados</label>
+        <label class="interruptor"><input type="checkbox" id="m-setas"><span></span>Setas de direção</label>
+        <label class="interruptor"><input type="checkbox" id="m-avisos"><span></span>Destacar avisos</label>
+        <label class="deslizar">Tamanho dos nós <input type="range" id="m-tamanho" min="0.4" max="3" step="0.1"></label>
+        <div id="m-cores" class="cores"></div>
+        <div class="m-linha">
+          <button type="button" class="bt pequeno" id="m-guardar-vista">Guardar vista…</button>
+          <button type="button" class="bt pequeno primario" id="m-guardar-padrao">Guardar como padrão</button>
+        </div>
+      </details>
+      <div class="m-estat" id="m-estat"></div>
+    </div>
+
+    <div class="mapa-painel mapa-dir" id="m-detalhe" hidden>
+      <button type="button" class="fechar" id="m-fechar" title="Fechar">✕</button>
+      <div id="m-detalhe-corpo"></div>
+    </div>
+
+    <div class="mapa-modo" id="m-modo" hidden>
+      <span id="m-modo-txt"></span>
+      <button type="button" class="bt pequeno" id="m-modo-sair">Limpar</button>
     </div>
   </section>
 
-  <section class="cartao">
-    <h2>Histórico</h2>
-    <table class="tabela">
-      <thead><tr><th>Quando</th><th>Tipo</th><th>Estado</th><th>Duração</th><th>Detalhe</th><th></th></tr></thead>
-      <tbody id="runs"></tbody>
-    </table>
+  <!-- ================================================================ BACKUPS -->
+  <section class="vista" data-vista="backups" hidden>
+    <header class="cab">
+      <div><h1>Backups</h1><p class="sub">Para onde vão, quanto ocupam e o que entra em cada modo.</p></div>
+      <div class="acoes">
+        <button type="button" class="bt" data-acao="backup-simular">Simular</button>
+        <button type="button" class="bt" data-acao="backup-rapido">⚡ Rápido agora</button>
+        <button type="button" class="bt primario" data-acao="backup-completo">⛁ Completo agora</button>
+      </div>
+    </header>
+
+    <section class="cartao">
+      <div class="cartao-cab"><h2>Tamanho dos últimos backups</h2><small id="grafico-legenda" class="sub"></small></div>
+      <div id="grafico" class="grafico"></div>
+    </section>
+
+    <div class="duas-col">
+      <section class="cartao">
+        <div class="cartao-cab"><h2>Destinos</h2></div>
+        <div id="destinos" class="destinos"></div>
+        <div class="m-linha">
+          <input type="text" id="novoDestino" placeholder="ex.: E:/Backups  ou  G:/O meu disco/Backups">
+          <button type="button" class="bt" id="addDestino">Adicionar</button>
+        </div>
+      </section>
+      <section class="cartao">
+        <div class="cartao-cab"><h2>Quantos guardar</h2></div>
+        <div class="retencao">
+          <input type="range" id="b-manter-r" min="0" max="120" step="1">
+          <div><strong id="b-manter-txt">—</strong><small id="b-manter-est"></small></div>
+        </div>
+        <p class="dica" id="b-manter-dica"></p>
+      </section>
+    </div>
+
+    <section class="cartao">
+      <div class="cartao-cab"><h2>O que faz cada modo</h2><small class="sub">⚡ rápido · ⛁ completo</small></div>
+      <div id="opcoes-backup" class="opcoes"></div>
+    </section>
+
+    <section class="cartao">
+      <div class="cartao-cab"><h2>O que entra no backup</h2><button type="button" class="bt pequeno" id="addItem">+ Item</button></div>
+      <div id="itens" class="itens"></div>
+    </section>
   </section>
 
-  <section class="cartao">
-    <details>
-      <summary>Configuração completa (JSON)</summary>
-      <p class="ajuda">Para o que não tem campo próprio (coleções do RAG, pastas de código, adaptador...). Guarda com o botão abaixo.</p>
-      <textarea id="json" spellcheck="false" rows="24"></textarea>
-      <div class="botoes"><button type="button" id="guardarJson">Guardar JSON</button></div>
-    </details>
+  <!-- ================================================================ AGENDA -->
+  <section class="vista" data-vista="agenda" hidden>
+    <header class="cab">
+      <div><h1>Agendamento</h1><p class="sub">Corre sozinho, sem janelas, e recupera se o PC estava desligado à hora marcada.</p></div>
+      <div class="acoes"><button type="button" class="bt primario" id="aplicarAgenda">Guardar e aplicar</button></div>
+    </header>
+    <section class="cartao">
+      <div class="cartao-cab"><h2>O teu dia</h2><small class="sub">quando corre cada tarefa</small></div>
+      <div id="dia" class="dia"></div>
+    </section>
+    <div id="tarefas" class="tarefas"></div>
+    <section class="cartao" id="externas-cartao" hidden>
+      <div class="cartao-cab"><h2>Também agendado no Windows</h2><small class="sub">tarefas antigas que chamam ficheiros deste projeto</small></div>
+      <div id="externas" class="externas"></div>
+    </section>
+  </section>
+
+  <!-- ================================================================ CÓDIGO -->
+  <section class="vista" data-vista="codigo" hidden>
+    <header class="cab">
+      <div><h1>Código e RAG</h1><p class="sub">O mapa atualiza-se sozinho a cada pergunta e a cada commit.</p></div>
+      <div class="acoes">
+        <button type="button" class="bt" data-acao="relatorio">Gerar relatório</button>
+        <button type="button" class="bt" data-acao="indexar">Indexar RAG</button>
+        <button type="button" class="bt primario" data-acao="grafo">Atualizar mapa</button>
+      </div>
+    </header>
+    <div class="kpis" id="codigo-kpis"></div>
+    <div class="duas-col">
+      <section class="cartao">
+        <div class="cartao-cab"><h2>RAG</h2></div>
+        <label class="interruptor"><input type="checkbox" id="rag-ativo"><span></span>RAG ligado (Chroma + Ollama)</label>
+        <label class="interruptor"><input type="checkbox" id="rag-fundo"><span></span>Reindexar depois de cada commit</label>
+        <ul id="colecoes" class="lista-simples"></ul>
+      </section>
+      <section class="cartao">
+        <div class="cartao-cab"><h2>Hooks do git</h2>
+          <div><button type="button" class="bt pequeno" data-hooks="remover">Remover</button> <button type="button" class="bt pequeno primario" data-hooks="instalar">Instalar hooks</button></div>
+        </div>
+        <ul id="hooks" class="lista-simples"></ul>
+      </section>
+    </div>
+  </section>
+
+  <!-- ================================================================ HISTÓRICO -->
+  <section class="vista" data-vista="historico" hidden>
+    <header class="cab"><div><h1>Histórico</h1><p class="sub">Cada execução tem o seu log completo.</p></div>
+      <div class="acoes segmentado" id="filtro-hist">
+        <button type="button" data-v="" class="ativo">Tudo</button><button type="button" data-v="backup">Backups</button><button type="button" data-v="indexar">RAG</button><button type="button" data-v="hook">Hooks</button>
+      </div>
+    </header>
+    <section class="cartao"><table class="tabela"><thead><tr><th>Quando</th><th>O quê</th><th>Resultado</th><th>Duração</th><th>Detalhe</th><th></th></tr></thead><tbody id="runs"></tbody></table></section>
+  </section>
+
+  <!-- ================================================================ AVANÇADO -->
+  <section class="vista" data-vista="avancado" hidden>
+    <header class="cab"><div><h1>Avançado</h1><p class="sub" id="configFile"></p></div>
+      <div class="acoes"><button type="button" class="bt primario" id="guardarJson">Guardar JSON</button></div>
+    </header>
+    <section class="cartao">
+      <p class="dica">Tudo o que não tem cartão próprio (pastas de código, coleções do RAG, adaptador, tipos extra do mapa). A documentação de cada opção está em <code>docs/configuracao.md</code>.</p>
+      <textarea id="json" spellcheck="false" rows="28"></textarea>
+    </section>
   </section>
 </main>
 
+<div id="barra-guardar" class="barra-guardar" hidden>
+  <span>Tens alterações por guardar.</span>
+  <button type="button" class="bt fantasma" id="descartar">Descartar</button>
+  <button type="button" class="bt primario" id="guardar">Guardar</button>
+</div>
+
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
 <dialog id="dlgLog">
-  <div class="dlg-topo"><h3 id="logTitulo">Log</h3><button type="button" id="fecharLog" class="sec">Fechar</button></div>
+  <div class="dlg-cab"><h3 id="logTitulo">Log</h3><button type="button" class="bt fantasma" id="fecharLog">Fechar</button></div>
   <pre id="logTexto"></pre>
+</dialog>
+
+<dialog id="dlgTexto">
+  <div class="dlg-form">
+    <h3 id="dlgTexto-titulo">Nome</h3>
+    <input type="text" id="dlgTexto-valor" maxlength="60">
+    <div class="m-linha"><button type="button" data-r="" class="bt fantasma">Cancelar</button><button type="button" data-r="ok" class="bt primario">OK</button></div>
+  </div>
 </dialog>
 
 <script src="/app.js" type="module"></script>

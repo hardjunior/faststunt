@@ -8,7 +8,9 @@ import { loadConfig } from '../src/config.js';
 import { runBackup } from '../src/backup/run.js';
 
 function listarZip(zip) {
-	const r = spawnSync('tar', ['-tf', zip], { encoding: 'utf-8' });
+	// no Windows, o tar do Git Bash (MSYS) não lê zip; o do sistema (bsdtar) lê
+	const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+	const r = spawnSync(tar, ['-tf', zip], { encoding: 'utf-8' });
 	return r.stdout.split(/\r?\n/).filter(Boolean).sort();
 }
 
