@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.4.0 — 2026-12-12
+
+- **Separador «Git e IA»** no painel:
+  - ramo, à frente/atrás do remoto e ficheiros staged, modificados, novos e em
+    conflito, com linhas +/-;
+  - que conversa do Claude Code ou do Codex mexeu em cada ficheiro desde o último
+    commit (os subagentes contam para a conversa-mãe);
+  - destaca ficheiros mexidos por mais de uma conversa; escolher uma conversa
+    filtra os seus ficheiros; botão para copiar o comando de retomar;
+  - só leitura e só metadados: o texto das conversas nunca é lido para o painel;
+  - leitura incremental: só processa o que cada registo cresceu
+    (~10 ms depois da primeira vez).
+- Novo bloco `ia` no config (`ativo`, `dias`, `fontes`).
+
+## 0.3.0 — 2026-12-12
+
+- **`faststunt` sozinho abre o painel**, de qualquer pasta. O faststunt lembra-se
+  do último projeto em `~/.faststunt/ultimo.json`, que só guarda o caminho do config.
+- **Mapa muito mais leve:**
+  - deixa de desenhar quando está parado (0 chamadas à GPU) e acorda ao mexer o rato;
+  - passar o rato por cima já não repinta o grafo inteiro;
+  - os nomes só são recalculados quando a câmara mexe;
+  - ligações só em linhas finas (sem cilindros nem partículas);
+  - menos polígonos acima de 600 nós e pixel ratio limitado a 1,5.
+- **Design afinado** com as diretrizes do [Impeccable](https://github.com/pbakaus/impeccable)
+  para painéis de ferramenta:
+  - ícones SVG próprios, de um só traço, em vez de emoji e caracteres;
+  - sem gradientes decorativos, barras de um só lado nem vidro desfocado;
+  - a cor de destaque só nas ações primárias e na seleção;
+  - saúde do ambiente com os problemas primeiro e o que está bem em linhas compactas;
+  - contraste ≥ 4,5:1 nos textos secundários, números tabulares, cores de seleção,
+    foco e barras de rolagem;
+  - respeita «reduzir movimento»;
+  - em ecrã estreito, a barra lateral fica só com ícones.
+- O impacto de uma tabela inclui o model que a declara.
+
 ## 0.2.0 — 2026-12-12
 
 - **Painel novo**, com navegação lateral e tema escuro/claro:

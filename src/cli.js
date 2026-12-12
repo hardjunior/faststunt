@@ -28,7 +28,8 @@ export function parseArgs(argv) {
 
 const HELP = `faststunt — mapa de código, RAG, backup e hooks para projetos PHP
 
-Uso: faststunt <comando> [argumentos] [--json] [--config <ficheiro>]
+Uso: faststunt                  abre o painel (de qualquer pasta: lembra-se do último projeto)
+     faststunt <comando> [argumentos] [--json] [--config <ficheiro>]
 
 Projeto
   init [--adaptador php-mvc]     cria faststunt.config.json e instala os hooks do git
@@ -74,7 +75,17 @@ function emit(fl, data, lines) {
 
 export async function main(argv) {
 	const { pos, fl } = parseArgs(argv);
-	const cmd = pos.shift();
+	let cmd = pos.shift();
+	// "faststunt" sozinho abre o painel (em segundo plano), de qualquer pasta
+	if (!cmd && !fl.help && !fl.h) {
+		try {
+			ctxFrom(fl);
+			cmd = 'ui';
+			fl.fundo = true;
+		} catch {
+			/* sem projeto conhecido: mostra a ajuda */
+		}
+	}
 	if (!cmd || cmd === 'help' || fl.help || fl.h) {
 		console.log(HELP);
 		return 0;

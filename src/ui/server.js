@@ -39,6 +39,7 @@ const STATIC = {
 	'/': [path.join(here, 'index.html'), 'text/html; charset=utf-8'],
 	'/app.js': [path.join(here, 'app.js'), 'text/javascript; charset=utf-8'],
 	'/mapa.js': [path.join(here, 'mapa.js'), 'text/javascript; charset=utf-8'],
+	'/gitia.js': [path.join(here, 'gitia.js'), 'text/javascript; charset=utf-8'],
 	'/app.css': [path.join(here, 'app.css'), 'text/css; charset=utf-8'],
 	'/icone.svg': [path.join(here, 'icone.svg'), 'image/svg+xml'],
 	'/vendor/3d-force-graph.js': [acharVendor(), 'text/javascript; charset=utf-8'],
@@ -342,6 +343,22 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					if (!fs.existsSync(f)) return send(res, 404, { erro: 'log não encontrado' });
 					const linhas = fs.readFileSync(f, 'utf-8').split('\n');
 					return send(res, 200, { linhas: linhas.slice(-600) });
+				}
+				case 'GET /api/git': {
+					// estado do git + conversas de IA que mexeram em cada ficheiro (só leitura, só metadados)
+					const { estadoGit, commitsPorFicheiro } = await import('../ia/git.js');
+					const { lerSessoes, cruzar } = await import('../ia/sessoes.js');
+					const ia = ctx.cfg.ia || {};
+					let g;
+					try {
+						g = estadoGit(ctx.abs(ctx.cfg.codigo?.repo || '.'));
+					} catch (e) {
+						return send(res, 200, { semRepo: true, erro: String(e.stderr || e.message).split('\n')[0] });
+					}
+					if (ia.ativo === false) return send(res, 200, { ...cruzar(g, []), fontes: [], iaDesligada: true });
+					const dias = Number(ia.dias) || 14;
+					const s = lerSessoes({ repo: g.repo, dados: ctx.dados, dias, fontes: ia.fontes || [] });
+					return send(res, 200, { ...cruzar(g, s.sessoes, commitsPorFicheiro(g.repo, dias)), fontes: s.fontes, dias });
 				}
 				case 'GET /api/mapa': {
 					const { dadosMapa } = await import('../graph/mapa.js');

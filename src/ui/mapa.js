@@ -86,8 +86,10 @@ function carregarLib() {
 export async function abrir(c) {
 	ctx = c;
 	if (iniciado) {
-		G.resumeAnimation();
-		ciclo();
+		if (G) {
+			acordar();
+			ciclo();
+		}
 		return;
 	}
 	iniciado = true;
@@ -109,6 +111,8 @@ export async function abrir(c) {
 export function pausar() {
 	if (!G) return;
 	G.pauseAnimation();
+	m.aDormir = true;
+	clearTimeout(dormir);
 	cancelAnimationFrame(raf);
 	raf = 0;
 }
@@ -137,8 +141,10 @@ function indexar() {
 // ------------------------------------------------------------------ grafo
 function montar() {
 	const palco = $('#mapa-palco');
+	// Desempenho: só linhas finas (nada de cilindros nem partículas), esferas com
+	// poucos polígonos, pixel ratio limitado e nada de repintar ao passar o rato.
 	G = window
-		.ForceGraph3D({ controlType: 'orbit' })(palco)
+		.ForceGraph3D({ controlType: 'orbit', rendererConfig: { antialias: true, powerPreference: 'high-performance' } })(palco)
 		.backgroundColor(fundo())
 		.showNavInfo(false)
 		.numDimensions(m.dim)
@@ -147,40 +153,29 @@ function montar() {
 		.nodeVal((n) => (1 + Math.sqrt(n.d || 0) * 1.5 + (n.t === 'rota' ? Math.sqrt(n.q || 1) : 0)) * m.tamanho)
 		.nodeColor(corNo)
 		.nodeOpacity(0.95)
-		.nodeResolution(10)
-		.nodeLabel((n) => `<div style="padding:4px 6px"><b>${esc(n.n)}</b><br><span style="opacity:.75">${esc(TIPOS[n.t]?.[0] || n.t)} · ${n.d || 0} ligações${n.c && n.c !== n.n ? ' · ' + esc(n.c) : ''}</span></div>`)
+		.nodeResolution(dados.nos.length > 600 ? 6 : 10)
+		.nodeLabel((n) => `<div style="padding:4px 6px"><b>${esc(n.n)}</b><br><span style="opacity:.75">${esc(TIPOS[n.t]?.[0] || n.t)} · ${n.d || 0} ligações${n.c && !['isolados', 'pontes', n.n].includes(n.c) ? ' · ' + esc(n.c) : ''}</span></div>`)
+		.linkLabel(() => '')
 		.linkColor(corLig)
-		.linkWidth((l) => (ligRealcada(l) ? 1.4 : 0))
+		.linkWidth(0)
 		.linkOpacity(escuro() ? 0.35 : 0.5)
-		.linkDirectionalParticles((l) => (ligRealcada(l) ? 2 : 0))
-		.linkDirectionalParticleWidth(1.6)
-		.linkDirectionalParticleSpeed(0.006)
-		.linkDirectionalArrowLength(() => (m.setas ? 3 : 0))
+		.linkDirectionalArrowLength(m.setas ? 3 : 0)
 		.linkDirectionalArrowRelPos(1)
-		.warmupTicks(60)
-		.cooldownTicks(220)
+		.enableNodeDrag(false)
+		.warmupTicks(80)
+		.cooldownTicks(200)
 		.onNodeClick((n) => clicarNo(n))
-		.onNodeHover((n) => {
-			palco.style.cursor = n ? 'pointer' : '';
-			if (m.sel || m.modo) return;
-			m.hover = n ? n.id : null;
-			m.destaque = n ? new Set([n.id, ...(viz.get(n.id) || [])]) : null;
-			repintar();
-		})
+		.onNodeHover((n) => (palco.style.cursor = n ? 'pointer' : ''))
 		.onBackgroundClick(() => {
 			if (m.modo === 'escolher-destino') return;
 			limparSelecao();
 		});
+	G.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+	repousar(palco);
 	G.d3Force('charge').strength(-38);
 	G.d3Force('link').distance((l) => (l.k === 'tabela' || l.k === 'view' ? 22 : 34));
 	G.d3Force('grupo', forcaGrupo());
 	G.d3Force('gravidade', forcaGravidade()); // os nós sem ligações não fogem para longe
-	G.onEngineStop(() => {
-		if (m.enquadrar) {
-			m.enquadrar = false;
-			G.zoomToFit(700, 30);
-		}
-	});
 
 	new ResizeObserver(() => {
 		G.width(palco.clientWidth);
@@ -198,6 +193,39 @@ function montar() {
 		}
 	});
 	ciclo();
+}
+
+/**
+ * Parado e sem mexer no rato, o mapa deixa de desenhar (0 % de CPU/GPU).
+ * Qualquer gesto no palco, ou uma mudança feita pelo painel, acorda-o.
+ */
+let dormir = 0;
+let simulando = true;
+function acordar() {
+	if (!G) return;
+	if (m.aDormir) {
+		m.aDormir = false;
+		G.resumeAnimation();
+	}
+	clearTimeout(dormir);
+	dormir = setTimeout(() => {
+		if (simulando || $('[data-vista="mapa"]').hidden) return;
+		m.aDormir = true;
+		G.pauseAnimation();
+	}, 2500);
+	m.etiquetasSujas = true;
+}
+function repousar(palco) {
+	for (const ev of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart']) palco.addEventListener(ev, acordar, { passive: true });
+	G.onEngineTick(() => ((simulando = true), (m.etiquetasSujas = true)));
+	G.onEngineStop(() => {
+		simulando = false;
+		if (m.enquadrar) {
+			m.enquadrar = false;
+			G.zoomToFit(700, 30);
+		}
+		acordar();
+	});
 }
 
 function forcaGravidade() {
@@ -261,8 +289,7 @@ function ligRealcada(l) {
 	const b = idDe(l.target);
 	if (m.modo === 'caminho' && m.caminhoLig) return m.caminhoLig.has(a + '|' + b) || m.caminhoLig.has(b + '|' + a);
 	if (m.modo === 'impacto' && m.impacto) return m.impacto[a] !== undefined && m.impacto[b] !== undefined;
-	const foco = m.sel || m.hover;
-	return !!foco && (a === foco || b === foco);
+	return !!m.sel && (a === m.sel || b === m.sel);
 }
 
 function corLig(l) {
@@ -276,7 +303,8 @@ function repintar() {
 	if (pendente) return;
 	pendente = requestAnimationFrame(() => {
 		pendente = 0;
-		G.nodeColor(corNo).linkColor(corLig).linkWidth(G.linkWidth()).linkDirectionalParticles(G.linkDirectionalParticles());
+		G.nodeColor(corNo).linkColor(corLig);
+		acordar();
 	});
 }
 
@@ -293,9 +321,12 @@ function filtrar(primeira = false) {
 	const ids = new Set(nos.map((n) => n.id));
 	const links = dados.ligacoes.filter((l) => ids.has(l.s) && ids.has(l.t)).map((l) => ({ source: l.s, target: l.t, k: l.k, w: l.w }));
 	visiveis = { nodes: nos, links };
+	// os nomes sempre visíveis: os mais ligados, calculados uma vez por filtro (não a cada frame)
+	m.hubs = [...nos].sort((a, b) => (b.d || 0) - (a.d || 0)).slice(0, 40);
 	G.graphData(visiveis);
 	m.enquadrar = true; // enquadra quando a simulação assentar
 	void primeira;
+	acordar();
 	estatisticas();
 	desenharChips();
 }
@@ -347,6 +378,7 @@ function focar(n, dist = 220) {
 	if (!n || n.x == null) return;
 	const h = Math.hypot(n.x, n.y, n.z || 0) || 1;
 	const r = 1 + dist / h;
+	acordar();
 	G.cameraPosition(m.dim === 2 ? { x: n.x, y: n.y, z: dist * 2.2 } : { x: n.x * r, y: n.y * r, z: (n.z || 0) * r }, n, 900);
 }
 
@@ -422,12 +454,12 @@ async function detalhe(id) {
 		el(
 			'div',
 			{ class: 'det-acoes' },
-			d.t !== 'rota' && d.t !== 'view' ? el('button', { type: 'button', class: 'bt pequeno primario', onclick: () => impacto(d.id) }, '⚡ Impacto de mudar') : null,
-			el('button', { type: 'button', class: 'bt pequeno', onclick: () => escolherDestino(d.id) }, '↝ Caminho até…'),
-			el('button', { type: 'button', class: 'bt pequeno', onclick: () => focar(visiveis.nodes.find((x) => x.id === d.id), 140) }, '◎ Centrar'),
-			el('button', { type: 'button', class: 'bt pequeno', onclick: () => { m.foco = d.n; $('#m-pesquisa').value = d.n; filtrar(); } }, '⌖ Só à volta'),
+			d.t !== 'rota' && d.t !== 'view' ? el('button', { type: 'button', class: 'bt pequeno primario', onclick: () => impacto(d.id) }, ctx.icone('raio'), 'Impacto de mudar') : null,
+			el('button', { type: 'button', class: 'bt pequeno', onclick: () => escolherDestino(d.id) }, ctx.icone('caminho'), 'Caminho até…'),
+			el('button', { type: 'button', class: 'bt pequeno', onclick: () => focar(visiveis.nodes.find((x) => x.id === d.id), 140) }, ctx.icone('centrar'), 'Centrar'),
+			el('button', { type: 'button', class: 'bt pequeno', onclick: () => { m.foco = d.n; $('#m-pesquisa').value = d.n; filtrar(); } }, ctx.icone('foco'), 'Só à volta'),
 		),
-		avisos.length ? el('div', { class: 'avisos-no' }, avisos.join(' ')) : null,
+		avisos.length ? el('div', { class: 'avisos-no' }, ctx.icone('dica'), el('span', {}, avisos.join(' '))) : null,
 		lista('Usado por', d.usadoPor, (x) => item(x)),
 		lista('Usa', d.usa, (x) => item(x)),
 		lista('Rotas', d.rotas, (r) =>
@@ -522,9 +554,17 @@ function ciclo() {
 	cancelAnimationFrame(raf);
 	const camada = $('#mapa-etiquetas');
 	const pool = [];
+	let ultimaCam = '';
 	const passo = () => {
 		raf = requestAnimationFrame(passo);
-		if (!G || $('[data-vista="mapa"]').hidden) return;
+		if (!G || m.aDormir || $('[data-vista="mapa"]').hidden) return;
+		const cam = G.camera().position;
+		const tgt = G.controls().target || { x: 0, y: 0, z: 0 };
+		// só recalcula quando a câmara mexe, a simulação corre ou a seleção muda
+		const chaveCam = `${cam.x.toFixed(1)},${cam.y.toFixed(1)},${cam.z.toFixed(1)},${tgt.x.toFixed(1)},${tgt.y.toFixed(1)},${tgt.z.toFixed(1)}`;
+		if (chaveCam === ultimaCam && !m.etiquetasSujas) return;
+		ultimaCam = chaveCam;
+		m.etiquetasSujas = false;
 		// prioridade: selecionado > caminho/vizinhos > os mais ligados
 		const extra = m.modo === 'caminho' && m.caminho ? [...m.caminho] : m.destaque ? [...m.destaque].slice(0, 40) : [];
 		const alvo = [];
@@ -532,9 +572,7 @@ function ciclo() {
 		const add = (n) => n && !ids.has(n.id) && (ids.add(n.id), alvo.push(n));
 		if (m.sel) add(porId.get(m.sel));
 		for (const id of extra) add(porId.get(id));
-		if (m.etiquetas && !m.modo) for (const n of [...visiveis.nodes].sort((a, b) => (b.d || 0) - (a.d || 0)).slice(0, 40)) add(n);
-		const cam = G.camera().position;
-		const tgt = G.controls().target || { x: 0, y: 0, z: 0 };
+		if (m.etiquetas && !m.modo) for (const n of m.hubs || []) add(n);
 		const dir = { x: tgt.x - cam.x, y: tgt.y - cam.y, z: tgt.z - cam.z };
 		const ocupado = []; // retângulos já usados: os nomes não se sobrepõem
 		let i = 0;
@@ -570,6 +608,7 @@ function montarControlos() {
 		b.addEventListener('click', () => {
 			m.dim = Number(b.dataset.v);
 			marcarDim();
+			acordar();
 			G.numDimensions(m.dim);
 			m.enquadrar = true;
 		}),
@@ -580,6 +619,7 @@ function montarControlos() {
 	agr.value = m.agrupar;
 	agr.onchange = () => {
 		m.agrupar = agr.value;
+		acordar();
 		G.d3ReheatSimulation();
 		repintar();
 	};
@@ -600,7 +640,7 @@ function montarControlos() {
 		};
 	};
 	liga('#m-etiquetas', 'etiquetas');
-	liga('#m-setas', 'setas', () => G.linkDirectionalArrowLength(G.linkDirectionalArrowLength()));
+	liga('#m-setas', 'setas', () => G.linkDirectionalArrowLength(m.setas ? 3 : 0));
 	liga('#m-avisos', 'avisos', () => {
 		if (m.avisos && m.ocultar.has('view')) (m.ocultar.delete('view'), filtrar());
 	});
@@ -609,6 +649,7 @@ function montarControlos() {
 	tam.oninput = () => {
 		m.tamanho = Number(tam.value);
 		G.nodeVal(G.nodeVal());
+		acordar();
 	};
 
 	// vistas guardadas

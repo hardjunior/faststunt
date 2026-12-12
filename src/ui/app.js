@@ -18,6 +18,7 @@ const ROTAS = {
 	mapa: '/api/mapa',
 	mapaNo: '/api/mapa/no',
 	mapaImpacto: '/api/mapa/impacto',
+	git: '/api/git',
 };
 
 // ------------------------------------------------------------------ acesso
@@ -60,6 +61,18 @@ export function el(tag, attrs = {}, ...kids) {
 	return e;
 }
 
+/** Ícone do sprite SVG do index.html (um só traço, cor do texto). */
+export function icone(nome, extra = '') {
+	const ns = 'http://www.w3.org/2000/svg';
+	const s = document.createElementNS(ns, 'svg');
+	s.setAttribute('class', `i ${extra}`.trim());
+	s.setAttribute('aria-hidden', 'true');
+	const u = document.createElementNS(ns, 'use');
+	u.setAttribute('href', `#i-${nome}`);
+	s.append(u);
+	return s;
+}
+
 export const fmtBytes = (n) => {
 	if (n == null || isNaN(n)) return '—';
 	const u = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -88,7 +101,7 @@ function dataWin(s) {
 
 function toast(msg, tipo = 'ok', ms = 5000) {
 	if (tipo === 'erro' && !ligado) return; // o aviso de ligação já diz tudo
-	const t = el('div', { class: `toast ${tipo}` }, msg);
+	const t = el('div', { class: `toast ${tipo}`, role: tipo === 'erro' ? 'alert' : 'status' }, icone(tipo === 'erro' ? 'alerta' : tipo === 'info' ? 'info' : 'ok'), el('span', {}, msg));
 	$('#toasts').append(t);
 	setTimeout(() => t.remove(), tipo === 'erro' ? Math.max(ms, 10000) : ms);
 }
@@ -222,7 +235,11 @@ function mostrar(nome) {
 	if (location.hash !== '#/' + nome) history[location.hash.startsWith('#/') ? 'pushState' : 'replaceState'](null, '', '#/' + nome);
 	if (nome === 'mapa') abrirMapa();
 	else if (mapaCarregado) import('./mapa.js').then((m) => m.pausar());
+	if (nome === 'gitia') import('./gitia.js').then((m) => m.abrir({ api, el, icone, toast, relativo }));
+	else if (gitiaCarregado) import('./gitia.js').then((m) => m.pausar());
+	if (nome === 'gitia') gitiaCarregado = true;
 }
+let gitiaCarregado = false;
 
 let mapaCarregado = false;
 async function abrirMapa() {
@@ -231,6 +248,7 @@ async function abrirMapa() {
 	m.abrir({
 		api,
 		el,
+		icone,
 		toast,
 		pedirTexto,
 		config: () => estado?.efetiva?.ui?.mapa || {},
@@ -261,7 +279,7 @@ function proximosAgendados() {
 
 function renderInicio() {
 	const h = new Date().getHours();
-	$('#saudacao').textContent = h < 6 ? 'Boa noite 🌙' : h < 13 ? 'Bom dia ☀️' : h < 20 ? 'Boa tarde 👋' : 'Boa noite 🌙';
+	$('#saudacao').textContent = h < 6 ? 'Boa noite' : h < 13 ? 'Bom dia' : h < 20 ? 'Boa tarde' : 'Boa noite';
 
 	const ub = estado.backup?.ultimoOk;
 	const runUb = ub && estado.runs.find((r) => r.nome === ub.nome);
@@ -312,21 +330,21 @@ function renderSaude() {
 	const ord = (c) => (c.ok ? 2 : c.aviso ? 1 : 0);
 	const lista = [...verificacoes].sort((a, b) => ord(a) - ord(b));
 	const ok = lista.filter((c) => c.ok).length;
-	const pct = Math.round((ok / lista.length) * 100);
-	$('#anel-valor').style.strokeDasharray = `${pct} 100`;
-	$('#anel-valor').style.stroke = pct === 100 ? 'var(--ok)' : lista.some((c) => !c.ok && !c.aviso) ? 'var(--erro)' : 'var(--aviso)';
-	$('#anel-txt').textContent = `${ok}/${lista.length}`;
 	const maus = lista.length - ok;
-	$('#resumo-saude').textContent = maus ? `Quase lá: ${maus === 1 ? 'há 1 coisa' : `há ${maus} coisas`} a afinar — as sugestões estão abaixo.` : 'Está tudo a funcionar. Bom trabalho! 🎉';
+	const grave = lista.some((c) => !c.ok && !c.aviso);
+	const est = $('#saude-estado');
+	est.className = `etq ${maus ? (grave ? 'erro' : 'aviso') : 'ok'}`;
+	est.replaceChildren(icone(maus ? 'alerta' : 'ok'), maus ? `${maus} por afinar` : `${ok} de ${lista.length} em ordem`);
+	$('#resumo-saude').textContent = maus ? `Quase lá: ${maus === 1 ? 'há 1 coisa' : `há ${maus} coisas`} a afinar. As sugestões estão abaixo.` : 'Está tudo a funcionar. Bom trabalho!';
 	$('#saude').replaceChildren(
 		...lista.map((c) => {
-			const cls = c.ok ? '' : c.aviso ? 'aviso' : 'erro';
+			const cls = c.ok ? 'compacto' : c.aviso ? 'aviso' : 'erro';
 			const acao = !c.ok && ACAO_DA_VERIF[c.nome];
 			return el(
 				'div',
-				{ class: `verif ${cls}` },
-				el('span', { class: 'est' }, c.ok ? '✓' : '!'),
-				el('div', {}, el('b', {}, c.nome), el('small', {}, c.detalhe), c.dica ? el('div', { class: 'como' }, c.dica) : null, acao ? el('button', { type: 'button', class: 'bt pequeno primario', onclick: acao[1] }, acao[0]) : null),
+				{ class: `verif ${cls}`, title: c.ok ? c.detalhe : null },
+				el('span', { class: 'est' }, icone(c.ok ? 'ok' : 'alerta')),
+				el('div', {}, el('b', {}, c.nome), el('small', {}, c.detalhe), c.dica ? el('div', { class: 'como' }, icone('dica'), el('span', {}, c.dica)) : null, acao ? el('button', { type: 'button', class: 'bt pequeno primario', onclick: acao[1] }, acao[0]) : null),
 			);
 		}),
 	);
@@ -425,7 +443,7 @@ function renderOpcoes() {
 						{ class: 'modos' },
 						...['rapido', 'completo'].map((m) => {
 							const on = !!obter(`backup.modos.${m}.${o.chave}`);
-							return el('button', { type: 'button', class: `etq ${on ? 'info' : ''}`, title: 'Clica para ligar/desligar neste modo', onclick: () => { editavel(`backup.modos.${m}`); definir(`backup.modos.${m}.${o.chave}`, !on); renderOpcoes(); } }, `${m === 'rapido' ? '⚡ rápido' : '⛁ completo'}${on ? '' : ' · não'}`);
+							return el('button', { type: 'button', class: `etq ${on ? 'info' : ''}`, title: 'Clica para ligar/desligar neste modo', onclick: () => { editavel(`backup.modos.${m}`); definir(`backup.modos.${m}.${o.chave}`, !on); renderOpcoes(); } }, icone(m === 'rapido' ? 'raio' : 'backup'), `${m === 'rapido' ? 'rápido' : 'completo'}${on ? '' : ' · não'}`);
 						}),
 					)
 				: null;
@@ -459,7 +477,7 @@ function renderDestinos() {
 							'div',
 							{ class: 'topo' },
 							el('b', {}, d),
-							el('span', {}, x ? el('span', { class: `etq ${x.acessivel ? 'ok' : 'aviso'}` }, x.acessivel ? 'acessível' : x.erro || 'indisponível') : el('span', { class: 'etq' }, 'por guardar'), ' ', el('button', { type: 'button', class: 'bt pequeno fantasma', title: 'Remover destino', onclick: () => { editavel('backup.destinos').splice(i, 1); sujo(); renderDestinos(); } }, '✕')),
+							el('span', {}, x ? el('span', { class: `etq ${x.acessivel ? 'ok' : 'aviso'}` }, x.acessivel ? 'acessível' : x.erro || 'indisponível') : el('span', { class: 'etq' }, 'por guardar'), ' ', el('button', { type: 'button', class: 'bt pequeno fantasma', title: 'Remover destino', 'aria-label': 'Remover destino', onclick: () => { editavel('backup.destinos').splice(i, 1); sujo(); renderDestinos(); } }, icone('fechar'))),
 						),
 						x?.acessivel ? el('div', { class: 'barra' }, el('i', { class: usado > 0.85 ? 'alto' : '', style: { width: `${Math.round(usado * 100)}%` } })) : null,
 						x?.acessivel ? el('small', {}, `${fmtBytes(x.livre)} livres de ${fmtBytes(x.total)} · ${x.nZips} backups ocupam ${fmtBytes(x.ocupado)}`) : null,
@@ -482,14 +500,14 @@ function renderItens() {
 						'div',
 						{ class: 'item' },
 						el('input', { type: 'text', value: it.origem || '', placeholder: 'origem (pasta, ficheiro ou *.ini)', oninput: (e) => mudar(i, 'origem', e.target.value) }),
-						el('span', { class: 'seta' }, '→'),
+						el('span', { class: 'seta' }, icone('seta')),
 						el('input', { type: 'text', value: it.destino || '', placeholder: '(raiz do zip)', oninput: (e) => mudar(i, 'destino', e.target.value || undefined) }),
 						el('input', { type: 'text', value: (it.excluir || []).join(', '), placeholder: 'excluir: node_modules, …', oninput: (e) => mudar(i, 'excluir', e.target.value.split(',').map((s) => s.trim()).filter(Boolean)) }),
 						el('label', { title: 'Não avisa se a origem não existir' }, el('input', { type: 'checkbox', checked: !!it.opcional, onchange: (e) => mudar(i, 'opcional', e.target.checked || undefined) }), 'opcional'),
-						el('button', { type: 'button', class: 'lixo', title: 'Remover', onclick: () => { editavel('backup.itens').splice(i, 1); sujo(); renderItens(); } }, '✕'),
+						el('button', { type: 'button', class: 'lixo', title: 'Remover', 'aria-label': 'Remover item', onclick: () => { editavel('backup.itens').splice(i, 1); sujo(); renderItens(); } }, icone('lixo')),
 					),
 				)
-			: [el('div', { class: 'vazio' }, 'Ainda nada escolhido. Acrescenta pastas ou ficheiros com "+ Item".')]),
+			: [el('div', { class: 'vazio' }, 'Ainda nada escolhido. Acrescenta pastas ou ficheiros com «Item».')]),
 	);
 }
 
@@ -749,6 +767,7 @@ function aplicarTema(t) {
 // ------------------------------------------------------------------ eventos
 $$('#nav button').forEach((b) => b.addEventListener('click', () => mostrar(b.dataset.vista)));
 $$('[data-ir]').forEach((b) => b.addEventListener('click', () => mostrar(b.dataset.ir)));
+$$('#nav button').forEach((b) => (b.title = b.textContent.trim())); // nome visível quando a lateral fica só com ícones
 $$('[data-acao]').forEach((b) => b.addEventListener('click', () => executar(b.dataset.acao)));
 $$('[data-hooks]').forEach((b) => b.addEventListener('click', () => hooks(b.dataset.hooks)));
 $('#verificar').addEventListener('click', (e) => verificar(e.currentTarget));

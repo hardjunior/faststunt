@@ -159,3 +159,23 @@ Três tarefas: `backupRapido`, `backupCompleto` e `indexar`. Cada uma aceita:
 
 `faststunt agendar --aplicar` (ou o botão na página) cria, atualiza e remove as
 tarefas no Windows conforme o que estiver ligado.
+
+### `ia`: o separador «Git e IA»
+
+```json
+"ia": { "ativo": true, "dias": 14, "fontes": [] }
+```
+
+- `ativo: false` mostra só o estado do git, sem ler conversas.
+- `dias` (1–365): só entram as conversas com atividade nesse período.
+- `fontes`: onde procurar. Vazio usa as pastas por omissão:
+  - Claude Code: `CLAUDE_CONFIG_DIR/projects` ou `~/.claude/projects`
+    (os subagentes contam para a conversa que os lançou);
+  - Codex: `CODEX_HOME` ou `~/.codex` (`sessions/` e `session_index.jsonl`).
+
+  Para outras pastas: `[{ "tipo": "claude", "pasta": "D:/.claude/projects" }, { "tipo": "codex", "pasta": "..." }]`.
+
+O repositório é o de `codigo.repo`. Uma edição conta como «por commitar» quando o
+ficheiro ainda está por commitar e a edição é posterior ao último commit desse
+ficheiro. Ficheiros «sem conversa» foram editados à mão, por um script ou por uma
+conversa fora do período.

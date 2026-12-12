@@ -26,6 +26,11 @@ proteger esse projeto:
   - pesquisa, «impacto de mudar», caminho entre dois nós e avisos;
   - cores, tipos visíveis e vistas guardadas personalizáveis;
   - abre o ficheiro no editor.
+- **Git e IA**:
+  - o que está staged, modificado ou novo, com linhas +/- e ramo à frente/atrás;
+  - que conversa do Claude Code ou do Codex mexeu em cada ficheiro desde o último
+    commit, e os ficheiros mexidos por mais de uma conversa;
+  - só leitura: nunca faz add, commit nem push, e não lê o texto das conversas.
 
 Inspirado no [Graphify](https://github.com/Graphify-Labs/graphify): grafo por AST,
 perguntas `callers`/`callees`/`path`, relatório de hubs e hooks do git.
@@ -47,7 +52,8 @@ Na raiz do projeto:
 faststunt init --adaptador php-mvc   # cria faststunt.config.json e instala os hooks do git
 faststunt doctor                     # verifica o ambiente
 faststunt start                      # grafo + relatório + RAG em segundo plano
-faststunt ui                         # painel: saúde, mapa 3D, backups e agenda
+faststunt                            # abre o painel: saúde, mapa 3D, backups e agenda
+                                     # (de qualquer pasta: lembra-se do último projeto)
 ```
 
 ## Comandos

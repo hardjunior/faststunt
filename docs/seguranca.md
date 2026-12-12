@@ -27,6 +27,17 @@
     a ligar-se sozinha quando o painel reinicia.
   - Quem consegue ler a pasta `dados` consegue usar o painel. Para invalidar o
     código, corre `faststunt ui --novo-codigo`.
+- `~/.faststunt/ultimo.json` guarda só o caminho do último `faststunt.config.json`
+  usado, para o comando funcionar fora da pasta do projeto. Não tem códigos nem
+  configuração. `FASTSTUNT_NAO_LEMBRAR=1` desliga isto.
+- **Git e IA** (`ia` no config):
+  - só leitura do git (`status`, `diff --numstat`, `log`): o painel nunca faz
+    add, commit, push nem checkout;
+  - dos registos do Claude Code e do Codex extrai só título, pasta, ramo, horas e
+    caminhos editados. O texto das conversas e o conteúdo das edições nunca são
+    guardados nem enviados à página;
+  - `<dados>/ia-cache.json` guarda esses metadados e até onde cada registo foi lido;
+  - `"ia": { "ativo": false }` desliga a leitura das conversas.
 - O cabeçalho `Host` é verificado, o que impede ataques de *DNS rebinding*.
 - CSP restritiva:
   - scripts só do próprio servidor (`script-src 'self'`, sem inline);

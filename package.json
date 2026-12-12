@@ -1,7 +1,7 @@
 {
   "name": "faststunt",
-  "version": "0.2.0",
-  "description": "Code map for AI agents (AST graph + RAG + PHP method slicing), scheduled backups and git hooks — one installable CLI with a local config page.",
+  "version": "0.4.0",
+  "description": "Code map for AI agents (AST graph + RAG + PHP method slicing), scheduled backups and git hooks â€” one installable CLI with a local config page.",
   "keywords": [
     "php",
     "code-graph",

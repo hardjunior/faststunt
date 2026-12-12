@@ -2,6 +2,7 @@
 // da pasta atual (como o .git). Os caminhos relativos são relativos à pasta
 // onde está o ficheiro de configuração ("raiz").
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 export const CONFIG_NAME = 'faststunt.config.json';
@@ -72,6 +73,14 @@ export const DEFAULTS = {
 			vistas: [], // [{ "nome": "Via Verde", "pesquisa": "viaverde", "ocultar": [...] }]
 		},
 	},
+	// Separador "Git e IA": que conversa de IA mexeu em cada ficheiro por commitar.
+	// Lê só metadados dos registos locais (título, pasta, ramo, horas, caminhos editados).
+	ia: {
+		ativo: true,
+		dias: 14, // conversas com atividade nos últimos N dias
+		fontes: [], // vazio = Claude Code (CLAUDE_CONFIG_DIR ou ~/.claude) e Codex (CODEX_HOME ou ~/.codex)
+		// ex.: [{ "tipo": "claude", "pasta": "D:/.claude/projects" }, { "tipo": "codex", "pasta": "C:/Users/eu/.codex" }]
+	},
 };
 
 function isObj(v) {
@@ -101,7 +110,11 @@ export function findConfig(start = process.cwd()) {
  * @param {string|null} explicit caminho do ficheiro (--config)
  */
 export function loadConfig(explicit = null, start = process.cwd()) {
-	const file = explicit ? path.resolve(explicit) : findConfig(start);
+	let file = explicit ? path.resolve(explicit) : findConfig(start);
+	// fora de qualquer projeto: usa o último onde o faststunt correu
+	const lembrado = !file && !explicit ? ultimoProjeto() : null;
+	if (lembrado) file = lembrado;
+	else if (file && !explicit) lembrarProjeto(file);
 	if (!file || !fs.existsSync(file)) {
 		const e = new Error(`${CONFIG_NAME} não encontrado (a partir de ${start}). Corre "faststunt init" na raiz do projeto.`);
 		e.code = 'NO_CONFIG';
@@ -112,6 +125,32 @@ export function loadConfig(explicit = null, start = process.cwd()) {
 	const raiz = path.dirname(file);
 	const abs = (p) => (p ? (path.isAbsolute(p) ? path.normalize(p) : path.resolve(raiz, p)) : p);
 	return { file, raiz, cfg, raw, abs, dados: abs(cfg.dados) };
+}
+
+// ~/.faststunt/ultimo.json guarda só o caminho do último faststunt.config.json usado
+const LEMBRAR = path.join(os.homedir(), '.faststunt', 'ultimo.json');
+
+function ultimoProjeto() {
+	try {
+		const f = JSON.parse(fs.readFileSync(LEMBRAR, 'utf-8')).config;
+		return typeof f === 'string' && path.basename(f) === CONFIG_NAME && fs.existsSync(f) ? f : null;
+	} catch {
+		return null;
+	}
+}
+
+function lembrarProjeto(file) {
+	if (process.env.FASTSTUNT_NAO_LEMBRAR) return;
+	const abs = path.resolve(file);
+	// pastas temporárias (testes) nunca substituem o projeto lembrado
+	if (abs.toLowerCase().startsWith(path.resolve(os.tmpdir()).toLowerCase())) return;
+	try {
+		if (ultimoProjeto() === abs) return;
+		fs.mkdirSync(path.dirname(LEMBRAR), { recursive: true });
+		fs.writeFileSync(LEMBRAR, JSON.stringify({ config: abs }) + '\n');
+	} catch {
+		/* sem pasta pessoal gravável: segue sem lembrar */
+	}
 }
 
 export function saveConfig(file, raw) {
@@ -148,6 +187,14 @@ export function validateConfig(raw) {
 			if (mp.agrupar !== undefined && !['comunidade', 'tipo', 'pasta'].includes(mp.agrupar)) erros.push('ui.mapa.agrupar: comunidade, tipo ou pasta');
 			for (const [k, v] of Object.entries(mp.cores || {})) if (!/^#[0-9a-f]{6}$/i.test(v)) erros.push(`ui.mapa.cores.${k} tem de ser #rrggbb`);
 			if (mp.vistas !== undefined && !Array.isArray(mp.vistas)) erros.push('ui.mapa.vistas tem de ser uma lista');
+		}
+	}
+	const ia = raw.ia;
+	if (ia !== undefined) {
+		if (!isObj(ia)) erros.push('ia tem de ser um objeto');
+		else {
+			if (ia.dias !== undefined && !(Number.isInteger(ia.dias) && ia.dias >= 1 && ia.dias <= 365)) erros.push('ia.dias tem de estar entre 1 e 365');
+			if (ia.fontes !== undefined && (!Array.isArray(ia.fontes) || ia.fontes.some((f) => !isObj(f) || !['claude', 'codex'].includes(f.tipo) || typeof f.pasta !== 'string'))) erros.push('ia.fontes: lista de { "tipo": "claude" | "codex", "pasta": "..." }');
 		}
 	}
 	return erros;
