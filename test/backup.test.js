@@ -3,15 +3,24 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { loadConfig } from '../src/config.js';
 import { runBackup } from '../src/backup/run.js';
 
+// Nomes das entradas, lidos do diretório central do zip (o tar do Linux não lê zip).
 function listarZip(zip) {
-	// no Windows, o tar do Git Bash (MSYS) não lê zip; o do sistema (bsdtar) lê
-	const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
-	const r = spawnSync(tar, ['-tf', zip], { encoding: 'utf-8' });
-	return r.stdout.split(/\r?\n/).filter(Boolean).sort();
+	const b = fs.readFileSync(zip);
+	let fim = b.length - 22;
+	while (fim >= 0 && b.readUInt32LE(fim) !== 0x06054b50) fim--;
+	assert.ok(fim >= 0, 'zip sem diretório central');
+	const n = b.readUInt16LE(fim + 10);
+	let p = b.readUInt32LE(fim + 16);
+	const nomes = [];
+	for (let i = 0; i < n; i++) {
+		const lenNome = b.readUInt16LE(p + 28);
+		nomes.push(b.toString('utf-8', p + 46, p + 46 + lenNome));
+		p += 46 + lenNome + b.readUInt16LE(p + 30) + b.readUInt16LE(p + 32);
+	}
+	return nomes.filter((x) => !x.endsWith('/')).sort();
 }
 
 test('backup: zip, destino verificado, sem-alterações, retenção e espelho git', async () => {

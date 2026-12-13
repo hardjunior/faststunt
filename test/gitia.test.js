@@ -12,7 +12,8 @@ const linha = (o) => JSON.stringify(o) + '\n';
 const slug = (p) => path.resolve(p).replace(/[^a-zA-Z0-9]/g, '-');
 
 test('git e IA: estado do repo, conversas do Claude e do Codex, cruzamento', () => {
-	const base = fs.mkdtempSync(path.join(os.tmpdir(), 'faststunt-gitia-'));
+	// caminho longo: no Windows o TEMP pode vir curto (RUNNER~1) e o git devolve o longo
+	const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'faststunt-gitia-')));
 	const repo = path.join(base, 'repo');
 	fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
 	fs.writeFileSync(path.join(repo, 'src', 'a.php'), 'a\n');
