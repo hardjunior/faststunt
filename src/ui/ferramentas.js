@@ -72,24 +72,43 @@ function campo(f, a) {
 	const { el } = ctx;
 	const vs = valores.get(f.id) || {};
 	const atual = vs[a.nome] ?? a.padrao ?? (a.tipo === 'interruptor' ? false : '');
-	const mudar = (v) => valores.set(f.id, { ...(valores.get(f.id) || {}), [a.nome]: v });
+	const mudar = (v) => {
+		valores.set(f.id, { ...(valores.get(f.id) || {}), [a.nome]: v });
+		if (a.semConfirmar) setTimeout(grupos); // o botão passa de «Simular» a «Correr…»
+	};
 	if (a.tipo === 'interruptor')
 		return el('label', { class: 'interruptor pequeno', title: a.dica || '' }, el('input', { type: 'checkbox', checked: !!atual, onchange: (e) => mudar(e.target.checked) }), el('span', {}), a.rotulo);
 	if (a.tipo === 'escolha') {
-		const s = el('select', { onchange: (e) => mudar(e.target.value), 'aria-label': a.rotulo }, !a.obrigatorio && a.padrao == null ? el('option', { value: '' }, '(todos)') : null, a.opcoes.map((o) => el('option', { value: o }, o)));
+		const ops = a.opcoes || [];
+		if (!ops.length) return el('label', { class: 'fer-campo', title: a.opcoesErro || '' }, el('span', {}, a.rotulo), el('select', { disabled: true }, el('option', {}, a.opcoesErro ? 'lista indisponível' : 'a carregar…')));
+		const s = el('select', { onchange: (e) => mudar(e.target.value), 'aria-label': a.rotulo }, !a.obrigatorio && a.padrao == null ? el('option', { value: '' }, '(todos)') : null, ops.map((o) => el('option', { value: o }, o)));
 		s.value = atual;
 		return el('label', { class: 'fer-campo', title: a.dica || '' }, el('span', {}, a.rotulo), s);
 	}
 	return el('label', { class: 'fer-campo', title: a.dica || '' }, el('span', {}, a.rotulo), el('input', { type: 'text', value: atual, placeholder: a.dica || '', maxLength: 120, oninput: (e) => mudar(e.target.value.trim()) }));
 }
 
+// Um interruptor "semConfirmar" ligado (ex.: --pretend) dispensa a confirmação: só mostra, não altera.
+function soSimula(f) {
+	const vs = valores.get(f.id) || {};
+	return f.argumentos.some((a) => a.tipo === 'interruptor' && a.semConfirmar && !!(vs[a.nome] ?? a.padrao));
+}
+
 async function correr(f) {
-	if (f.confirmar) {
+	const vs = valores.get(f.id) || {};
+	if (f.confirmar && !soSimula(f)) {
+		let p;
+		try {
+			p = await ctx.api('POST', 'ferramentasPrevia', { id: f.id, valores: vs });
+		} catch (e) {
+			return ctx.toast(e.message, 'erro');
+		}
 		const palavra = f.confirmar === true ? 'sim' : String(f.confirmar);
-		const r = await ctx.pedirTexto(`«${f.nome}» altera o projeto ou a base de dados. Para confirmar, escreve: ${palavra}`);
+		const r = await ctx.pedirTexto(`«${f.nome}» vai alterar o projeto ou a base de dados. Para confirmar, escreve: ${palavra}`, '', `${p.comando}\n(pasta: ${p.cwd})`);
+		if (r === null) return; // cancelado
 		if (r !== palavra) return ctx.toast('Não corri: a confirmação não coincide.', 'info');
 	}
-	await pedir([{ id: f.id, valores: valores.get(f.id) || {} }], `${f.nome} a correr.`);
+	await pedir([{ id: f.id, valores: vs }], `${f.nome} a correr.`);
 }
 
 async function pedir(pedidos, msg) {
@@ -128,7 +147,7 @@ function cartao(f) {
 			{ class: 'fer-acoes' },
 			f.aCorrer
 				? el('button', { type: 'button', class: 'bt pequeno', onclick: () => ctx.api('POST', 'ferramentasParar', { id: f.id }).then(carregar) }, icone('parar'), 'Parar')
-				: el('button', { type: 'button', class: `bt pequeno ${f.confirmar ? '' : 'primario'}`, disabled: f.naFila, onclick: () => correr(f) }, icone('correr'), f.confirmar ? 'Correr…' : 'Correr'),
+				: el('button', { type: 'button', class: `bt pequeno ${f.confirmar && !soSimula(f) ? 'perigo' : 'primario'}`, disabled: f.naFila, onclick: () => correr(f) }, icone('correr'), f.confirmar ? (soSimula(f) ? 'Simular' : 'Correr…') : 'Correr'),
 			(f.aCorrer || u) && el('button', { type: 'button', class: 'bt pequeno fantasma', onclick: () => ctx.verLog(f.aCorrer ? { id: f.aCorrer.runId, tipo: `ferramenta-${f.id}`, nome: f.nome, inicio: f.aCorrer.inicio } : u, !!f.aCorrer) }, icone('ver'), 'Log'),
 			f.temRelatorio && el('button', { type: 'button', class: 'bt pequeno fantasma', onclick: () => verRelatorio(f) }, icone('info'), 'Relatório'),
 			el('code', { class: 'fer-cmd', title: f.comando }, f.comando),

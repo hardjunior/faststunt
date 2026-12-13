@@ -377,7 +377,18 @@ async function servir(ctx0, { port, token, abrir, say }) {
 				}
 				case 'GET /api/ferramentas': {
 					const f = await import('../ferramentas/executar.js');
+					await f.prepararOpcoes(ctx, { forcar: url.searchParams.get('atualizar') === '1' }); // listas de opções vindas de comandos (cache 5 min)
 					return send(res, 200, { ferramentas: f.listaComEstado(ctx) });
+				}
+				case 'POST /api/ferramentas/previa': {
+					// o comando exato, já validado, para a pessoa ver antes de confirmar
+					const { id, valores } = await lerCorpo(req);
+					const f = await import('../ferramentas/executar.js');
+					try {
+						return send(res, 200, await f.previa(ctx, String(id || ''), valores && typeof valores === 'object' ? valores : {}));
+					} catch (e) {
+						return send(res, 400, { erro: e.message });
+					}
 				}
 				case 'POST /api/ferramentas/correr': {
 					// só ids do config; os valores são validados em montar() antes de lançar
@@ -385,7 +396,7 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					if (!Array.isArray(pedidos) || !pedidos.length || pedidos.length > 50) return send(res, 400, { erro: 'pedido inválido' });
 					const f = await import('../ferramentas/executar.js');
 					try {
-						return send(res, 200, f.lancar(ctx, pedidos.map((p) => ({ id: String(p?.id || ''), valores: p?.valores && typeof p.valores === 'object' ? p.valores : {} }))));
+						return send(res, 200, await f.lancar(ctx, pedidos.map((p) => ({ id: String(p?.id || ''), valores: p?.valores && typeof p.valores === 'object' ? p.valores : {} }))));
 					} catch (e) {
 						return send(res, 400, { erro: e.message });
 					}

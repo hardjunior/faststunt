@@ -38,6 +38,9 @@ proteger esse projeto:
     sintaxe, estado da BD) num clique, com log ao vivo e histórico;
   - «Validar o projeto» corre todas as verificações e resume em «Saúde do projeto»;
   - `faststunt sintaxe` verifica JS (`node --check`) e PHP (`php -l`, também em Docker).
+  - operações que alteram dados (migrate, criar tenants...) mostram o comando exato e
+    pedem confirmação; começam em «só mostrar» (`--pretend`);
+  - `faststunt ambiente` verifica containers e sites.
 
 Inspirado no [Graphify](https://github.com/Graphify-Labs/graphify): grafo por AST,
 perguntas `callers`/`callees`/`path`, relatório de hubs e hooks do git.

@@ -5,7 +5,8 @@
 // - só corre o que está no ficheiro de configuração; o painel não pode criar nem
 //   alterar ferramentas (o PUT /api/config recusa mudanças em "ferramentas");
 // - sem shell: o comando é uma lista de argumentos (spawn com shell:false);
-// - os valores escolhidos na página são validados (lista fechada, padrão ou interruptor).
+// - os valores escolhidos na página são validados (lista fechada, padrão ou interruptor);
+// - uma lista de opções pode vir de um comando ("opcoesDe"), também do config.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -16,6 +17,9 @@ const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../bi
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const TEXTO = /^[\w.@:/,+=-]{1,120}$/;
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+const OPCOES_VALIDADE = 5 * 60 * 1000;
+const opcoesCache = new Map(); // chave -> { opcoes, erro, quando } | { promessa }
 
 const aCorrer = new Map(); // id -> { runId, inicio, filho }
 let fila = []; // [{ id, valores }] à espera (Correr todas)
@@ -58,7 +62,16 @@ export function errosFerramentas(raw) {
 		for (const [j, a] of (f.argumentos || []).entries()) {
 			if (!a || !/^[a-z][\w-]*$/i.test(a.nome || '')) erros.push(`${onde}.argumentos[${j}].nome inválido`);
 			if (!['escolha', 'texto', 'interruptor'].includes(a?.tipo)) erros.push(`${onde}.argumentos[${j}].tipo: escolha, texto ou interruptor`);
-			if (a?.tipo === 'escolha' && (!Array.isArray(a.opcoes) || !a.opcoes.length)) erros.push(`${onde}.argumentos[${j}].opcoes em falta`);
+			if (a?.tipo === 'escolha' && !a.opcoesDe && (!Array.isArray(a.opcoes) || !a.opcoes.length)) erros.push(`${onde}.argumentos[${j}].opcoes (ou opcoesDe) em falta`);
+			if (a?.opcoesDe) {
+				const od = a.opcoesDe;
+				if (!Array.isArray(od.comando) || !od.comando.length || od.comando.some((c) => typeof c !== 'string')) erros.push(`${onde}.argumentos[${j}].opcoesDe.comando: lista de textos`);
+				try {
+					new RegExp(od.padrao || '.+');
+				} catch {
+					erros.push(`${onde}.argumentos[${j}].opcoesDe.padrao: expressão regular inválida`);
+				}
+			}
 		}
 	});
 	return erros;
@@ -70,12 +83,77 @@ const subst = (ctx, s) =>
 		.replaceAll('{dados}', ctx.dados)
 		.replaceAll('{repo}', ctx.abs(ctx.cfg.codigo?.repo || '.'));
 
+/** "node" usa o Node do faststunt; "faststunt" usa o próprio faststunt (com o mesmo config). */
+function resolver(ctx, partes) {
+	let [cmd, ...args] = partes;
+	if (cmd === 'node') cmd = process.execPath;
+	else if (cmd === 'faststunt') {
+		cmd = process.execPath;
+		args = [BIN, ...args, '--config', ctx.file];
+	}
+	return { cmd, args };
+}
+
+const chaveOpcoes = (a) => JSON.stringify([a.opcoesDe.comando, a.opcoesDe.padrao || '', a.opcoesDe.cwd || '']);
+
+/** Opções de um argumento: fixas (opcoes) ou as últimas lidas do comando (opcoesDe). */
+function opcoesDo(a) {
+	if (!a.opcoesDe) return (a.opcoes || []).map(String);
+	return opcoesCache.get(chaveOpcoes(a))?.opcoes || [];
+}
+
+/** Corre os comandos "opcoesDe" que estejam por ler ou com mais de 5 min. Nunca lança. */
+export async function prepararOpcoes(ctx, { forcar = false } = {}) {
+	const pend = [];
+	for (const f of lista(ctx))
+		for (const a of f.argumentos) {
+			if (!a.opcoesDe) continue;
+			const k = chaveOpcoes(a);
+			const c = opcoesCache.get(k);
+			if (c?.promessa) pend.push(c.promessa);
+			else if (forcar || !c || Date.now() - c.quando > OPCOES_VALIDADE) {
+				const promessa = lerOpcoes(ctx, a.opcoesDe).then((r) => opcoesCache.set(k, { ...r, quando: Date.now() }));
+				opcoesCache.set(k, { ...(c || {}), promessa });
+				pend.push(promessa);
+			}
+		}
+	await Promise.all(pend);
+}
+
+function lerOpcoes(ctx, od) {
+	const { cmd, args } = resolver(ctx, od.comando.map((c) => subst(ctx, c)));
+	const re = new RegExp(od.padrao || '^(.+)$');
+	return new Promise((resolve) => {
+		let saida = '';
+		let filho;
+		try {
+			filho = spawn(cmd, args, { cwd: subst(ctx, od.cwd || '{repo}'), windowsHide: true, shell: false, env: { ...process.env, NO_COLOR: '1', TERM: 'dumb' } });
+		} catch (e) {
+			return resolve({ opcoes: [], erro: e.message });
+		}
+		const tempo = setTimeout(() => filho.kill(), 30000);
+		filho.stdout.on('data', (b) => (saida += b.toString('utf-8')));
+		filho.on('error', (e) => (clearTimeout(tempo), resolve({ opcoes: [], erro: e.code === 'ENOENT' ? `comando não encontrado: ${od.comando[0]}` : e.message })));
+		filho.on('close', () => {
+			clearTimeout(tempo);
+			const opcoes = [];
+			for (const l of saida.replace(ANSI, '').split(/\r?\n/)) {
+				const m = re.exec(l);
+				const v = m && (m[1] ?? m[0]).trim();
+				if (v && !opcoes.includes(v)) opcoes.push(v);
+			}
+			resolve({ opcoes, erro: opcoes.length ? null : 'o comando não devolveu opções' });
+		});
+	});
+}
+
 /** Comando final (cmd, args, cwd), com os valores escolhidos validados. Lança Error com texto para a pessoa. */
 export function montar(ctx, f, valores = {}) {
 	const extra = [];
 	for (const a of f.argumentos) {
 		let v = valores[a.nome];
-		if (v === undefined || v === '' || v === false) v = a.padrao;
+		// um interruptor desligado de propósito (false) não volta ao padrão
+		if (v === undefined || v === '' || (v === false && a.tipo !== 'interruptor')) v = a.padrao;
 		if (v === undefined || v === '' || v === false || v === null) {
 			if (a.obrigatorio) throw new Error(`Falta "${a.rotulo || a.nome}".`);
 			continue;
@@ -85,20 +163,34 @@ export function montar(ctx, f, valores = {}) {
 			continue;
 		}
 		v = String(v);
-		if (a.tipo === 'escolha' && !a.opcoes.map(String).includes(v)) throw new Error(`"${v}" não é uma opção de "${a.rotulo || a.nome}".`);
-		if (a.tipo === 'texto' && !(a.padraoValido ? new RegExp(a.padraoValido) : TEXTO).test(v)) throw new Error(`"${a.rotulo || a.nome}" só aceita letras, números e . _ - / : , + = @`);
+		if (a.tipo === 'escolha') {
+			const ops = opcoesDo(a);
+			if (!ops.length && a.opcoesDe) throw new Error(`Ainda não tenho a lista de "${a.rotulo || a.nome}". Tenta de novo daqui a pouco.`);
+			if (!ops.includes(v)) throw new Error(`"${v}" não é uma opção de "${a.rotulo || a.nome}".`);
+		}
+		if (a.tipo === 'texto' && !(a.padraoValido ? new RegExp(a.padraoValido) : TEXTO).test(v))
+			throw new Error(a.padraoValido ? `"${v}" não tem o formato de "${a.rotulo || a.nome}"${a.dica ? ` (${a.dica})` : ''}.` : `"${a.rotulo || a.nome}" só aceita letras, números e . _ - / : , + = @`);
 		extra.push(...String(a.forma || `--${a.nome}={v}`).split(' ').map((p) => p.replaceAll('{v}', v)));
 	}
 	let partes = f.comando.map((c) => subst(ctx, c));
 	const iArgs = partes.indexOf('{args}');
 	partes = iArgs >= 0 ? [...partes.slice(0, iArgs), ...extra, ...partes.slice(iArgs + 1)] : [...partes, ...extra];
-	let [cmd, ...args] = partes;
-	if (cmd === 'node') cmd = process.execPath;
-	else if (cmd === 'faststunt') {
-		cmd = process.execPath;
-		args = [BIN, ...args, '--config', ctx.file];
-	}
-	return { cmd, args, cwd: subst(ctx, f.cwd) };
+	return { ...resolver(ctx, partes), cwd: subst(ctx, f.cwd) };
+}
+
+/** O comando como se escreveria, para mostrar (e confirmar) antes de correr. */
+export function textoComando(cmd, args) {
+	const nos = path.basename(cmd) === path.basename(process.execPath);
+	const a = nos && args[0] === BIN ? ['faststunt', ...args.slice(1).filter((x, i, l) => !(x === '--config' || l[i - 1] === '--config'))] : [nos ? 'node' : cmd, ...args];
+	return a.map((x) => (/[\s"]/.test(x) ? `"${x.replaceAll('"', '\\"')}"` : x)).join(' ');
+}
+
+export async function previa(ctx, id, valores = {}) {
+	const f = lista(ctx).find((x) => x.id === id);
+	if (!f) throw new Error(`ferramenta desconhecida: ${id}`);
+	await prepararOpcoes(ctx);
+	const { cmd, args, cwd } = montar(ctx, f, valores);
+	return { comando: textoComando(cmd, args), cwd };
 }
 
 function ultimos(ctx) {
@@ -117,7 +209,17 @@ export function listaComEstado(ctx) {
 			grupo: f.grupo,
 			descricao: f.descricao,
 			comando: f.comando.join(' '),
-			argumentos: f.argumentos.map((a) => ({ nome: a.nome, rotulo: a.rotulo || a.nome, tipo: a.tipo, opcoes: a.opcoes || null, padrao: a.padrao ?? null, obrigatorio: !!a.obrigatorio, dica: a.dica || null })),
+			argumentos: f.argumentos.map((a) => ({
+				nome: a.nome,
+				rotulo: a.rotulo || a.nome,
+				tipo: a.tipo,
+				opcoes: a.tipo === 'escolha' ? opcoesDo(a) : null,
+				opcoesErro: a.opcoesDe ? opcoesCache.get(chaveOpcoes(a))?.erro || null : null,
+				padrao: a.padrao ?? null,
+				obrigatorio: !!a.obrigatorio,
+				dica: a.dica || null,
+				semConfirmar: !!a.semConfirmar,
+			})),
 			confirmar: f.confirmar,
 			validar: f.validar,
 			temRelatorio: !!(rel && fs.existsSync(rel)),
@@ -129,14 +231,15 @@ export function listaComEstado(ctx) {
 }
 
 /** Corre uma ferramenta até ao fim. eco: também escreve na consola (CLI). */
-export function correrUma(ctx, id, valores = {}, { eco = false } = {}) {
+export async function correrUma(ctx, id, valores = {}, { eco = false } = {}) {
 	const f = lista(ctx).find((x) => x.id === id);
-	if (!f) return Promise.reject(new Error(`ferramenta desconhecida: ${id}`));
-	if (aCorrer.has(id)) return Promise.reject(new Error(`"${f.nome}" já está a correr.`));
+	if (!f) throw new Error(`ferramenta desconhecida: ${id}`);
+	if (aCorrer.has(id)) throw new Error(`"${f.nome}" já está a correr.`);
+	await prepararOpcoes(ctx);
 	const { cmd, args, cwd } = montar(ctx, f, valores);
 	const run = startRun(ctx.dados, `ferramenta-${id}`, { quiet: !eco });
 	const inicio = new Date().toISOString();
-	run.log(`$ ${[path.basename(cmd) === path.basename(process.execPath) ? 'node' : cmd, ...args].join(' ')}`);
+	run.log(`$ ${textoComando(cmd, args)}`);
 	run.log(`  (pasta: ${cwd})`);
 	run.log('');
 	return new Promise((resolve) => {
@@ -194,7 +297,8 @@ export function correrUma(ctx, id, valores = {}, { eco = false } = {}) {
 }
 
 /** Lança em segundo plano, pela ordem: [{ id, valores }]. Valida tudo antes de começar. */
-export function lancar(ctx, pedidos) {
+export async function lancar(ctx, pedidos) {
+	await prepararOpcoes(ctx);
 	const ls = lista(ctx);
 	for (const p of pedidos) {
 		const f = ls.find((x) => x.id === p.id);

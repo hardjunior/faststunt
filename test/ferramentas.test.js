@@ -77,3 +77,26 @@ test('sintaxe: apanha o JS partido e salta .min.js e vendor', async () => {
 	assert.match(txt, /JS: 3 ficheiros, 1 com erro/);
 	fs.rmSync(raiz, { recursive: true, force: true });
 });
+
+test('ferramentas: opções vindas de um comando, interruptor desligado e pré-visualização', async () => {
+	const { prepararOpcoes, previa } = await import('../src/ferramentas/executar.js');
+	const ctx = ctxCom([
+		{
+			id: 'mig',
+			confirmar: 'migrate',
+			comando: ['node', '-e', '0', '--', '{args}'],
+			argumentos: [
+				{ nome: 'db', tipo: 'escolha', forma: '--db={v}', opcoesDe: { comando: ['node', '-e', 'console.log("  schema   n\\n  sgotpt_a  1\\n  sgotpt_b  0\\nfim")'], padrao: '^\\s+(sgotpt_\\w+)\\s+\\d+' } },
+				{ nome: 'pretend', tipo: 'interruptor', forma: '--pretend', padrao: true, semConfirmar: true },
+			],
+		},
+	]);
+	await prepararOpcoes(ctx);
+	const arg = listaComEstado(ctx)[0].argumentos;
+	assert.deepEqual(arg[0].opcoes, ['sgotpt_a', 'sgotpt_b']);
+	assert.equal(arg[1].semConfirmar, true);
+	assert.match((await previa(ctx, 'mig', { db: 'sgotpt_b' })).comando, /node -e 0 -- --db=sgotpt_b --pretend$/);
+	assert.doesNotMatch((await previa(ctx, 'mig', { pretend: false })).comando, /--pretend/, 'desligado de propósito não volta ao padrão');
+	await assert.rejects(previa(ctx, 'mig', { db: 'sgotpt_c' }), /não é uma opção/);
+	assert.ok(errosFerramentas({ lista: [{ id: 'x', comando: ['a'], argumentos: [{ nome: 'db', tipo: 'escolha', opcoesDe: { comando: ['a'], padrao: '(' } }] }] }).some((e) => /expressão regular/.test(e)));
+});

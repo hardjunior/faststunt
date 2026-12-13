@@ -48,7 +48,7 @@ No `faststunt.config.json`:
 | `avisoSe` | códigos de saída que querem dizer «há pontos a ver» em vez de «falhou» (ex.: `[1]` nas auditorias) |
 | `relatorio` | ficheiro HTML que a ferramenta gera. A página mostra-o num quadro isolado, sem scripts |
 | `argumentos` | campos na página (ver abaixo) |
-| `confirmar` | para ferramentas que **alteram** dados: a página pede que se escreva esta palavra antes de correr (`true` = «sim»). Ficam fora de «Validar o projeto» |
+| `confirmar` | para ferramentas que **alteram** dados: a página mostra o comando exato e pede que se escreva esta palavra antes de correr (`true` = «sim»). Ficam fora de «Validar o projeto» |
 | `tempoMax` | segundos até a ferramenta ser parada (por omissão 600) |
 
 **Marcadores** no `comando`, no `cwd` e no `relatorio`:
@@ -68,11 +68,45 @@ faststunt.
 { "nome": "tudo", "rotulo": "Mostrar tudo", "tipo": "interruptor", "forma": "--tudo" }
 ```
 
-- `escolha` só aceita um valor de `opcoes`.
+- `escolha` só aceita um valor de `opcoes`. A lista também pode vir de um comando, com `opcoesDe`
+  (ver abaixo).
 - `texto` só aceita letras, números e `. _ - / : , + = @`. Para outra regra, usa
   `padraoValido`, que é uma expressão regular.
 - `interruptor` acrescenta a `forma` quando está ligado.
 - `padrao` é o valor inicial. `obrigatorio: true` não deixa correr sem valor.
+  Um interruptor com `padrao: true` que a pessoa desliga fica desligado.
+- `semConfirmar: true` num interruptor (tipicamente `--pretend`): ligado, a ferramenta
+  só simula, por isso corre sem confirmação e o botão diz «Simular».
+
+### Opções vindas de um comando
+
+```json
+{ "nome": "db", "rotulo": "Schema", "tipo": "escolha", "forma": "--db={v}",
+  "opcoesDe": { "comando": ["docker", "exec", "gtfs-php", "php", "public/src/tools/gtfs.php", "migrate:status"],
+                "padrao": "^\\s+(sgotpt_\\w+)\\s+\\d+" } }
+```
+
+O comando corre sem shell, no máximo 30 s. Cada linha da saída que bate com `padrao` dá
+uma opção: o 1.º grupo da expressão, ou a linha toda se não houver grupo. A lista fica
+em memória 5 minutos. Um valor fora da lista é recusado.
+
+### Para operações que alteram dados
+
+A receita das ferramentas de base de dados e tenants:
+1. `confirmar` com uma palavra própria (`"migrate"`, `"criar"`, `"remover"`);
+2. um interruptor `--pretend` com `padrao: true` e `semConfirmar: true`. Assim, o
+   primeiro clique só mostra o que faria;
+3. nomes validados por `padraoValido`, por exemplo `^[a-z][a-z0-9]{1,19}$`.
+
+## Verificação do ambiente incluída
+
+```powershell
+faststunt ambiente --container gtfs-php --container gtfs-mysql --url http://localhost/
+```
+
+- Cada container tem de existir, estar a correr e, se tiver healthcheck, estar saudável.
+- Cada endereço tem de responder com um código abaixo de 500.
+- Termina com o código 1 se algo estiver em baixo.
 
 ## Verificação de sintaxe incluída
 

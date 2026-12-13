@@ -66,6 +66,7 @@ Hooks do git
 Ferramentas (as do projeto, definidas em "ferramentas" no config)
   ferramentas                   lista as ferramentas e o último resultado de cada uma
   ferramenta <id> [--chave=valor]  corre uma ferramenta (o resultado vai para o histórico)
+  ambiente --container <nome> --url <endereço>  o ambiente está de pé? (containers a correr e saudáveis, sites a responder)
   sintaxe --js <pasta> --php <pasta> [--docker <container> --docker-dir <dir>] [--php-bin php]
                                 erros de sintaxe em JS (node --check) e PHP (php -l)
 `;
@@ -223,6 +224,18 @@ export async function main(argv) {
 			}
 			const { sintaxe } = await import('./ferramentas/sintaxe.js');
 			return sintaxe({ raiz: process.cwd(), ...o });
+		}
+		case 'ambiente': {
+			const o = { containers: [], urls: [] };
+			for (let i = 1; i < argv.length; i++) {
+				const [k, v] = argv[i].includes('=') ? argv[i].split(/=(.*)/s) : [argv[i], argv[i + 1]];
+				if (k === '--container') o.containers.push(v);
+				else if (k === '--url') o.urls.push(v);
+				else continue;
+				if (!argv[i].includes('=')) i++;
+			}
+			const { ambiente } = await import('./ferramentas/ambiente.js');
+			return ambiente(o);
 		}
 		case 'ferramentas': {
 			const f = await import('./ferramentas/executar.js');

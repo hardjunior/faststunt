@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0 — 2026-12-13
+
+- **Operações de desenvolvimento na página Ferramentas:**
+  - `opcoesDe`: a lista de uma escolha vem de um comando, por exemplo os schemas de
+    `gtfs migrate:status`. Fica em cache 5 minutos;
+  - a confirmação mostra o **comando exato**, já validado, antes de pedir a palavra
+    (`POST /api/ferramentas/previa`);
+  - `semConfirmar` num interruptor (`--pretend`): ligado, o botão diz «Simular» e não
+    pede confirmação;
+  - um interruptor com `padrao: true` desligado pela pessoa fica desligado;
+  - os erros de formato dizem o que se esperava (`dica`).
+- Novo comando `faststunt ambiente --container <nome> --url <endereço>`: containers
+  a correr e saudáveis, sites a responder.
+
 ## 0.5.0 — 2026-12-12
 
 - **Plano de commits** no separador «Git e IA» («Propor commits»):

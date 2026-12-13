@@ -24,6 +24,7 @@ const ROTAS = {
 	ferramentasCorrer: '/api/ferramentas/correr',
 	ferramentasParar: '/api/ferramentas/parar',
 	ferramentasRelatorio: '/api/ferramentas/relatorio',
+	ferramentasPrevia: '/api/ferramentas/previa',
 };
 
 // ------------------------------------------------------------------ acesso
@@ -111,9 +112,11 @@ function toast(msg, tipo = 'ok', ms = 5000) {
 	setTimeout(() => t.remove(), tipo === 'erro' ? Math.max(ms, 10000) : ms);
 }
 
-function pedirTexto(titulo, valor = '') {
+function pedirTexto(titulo, valor = '', detalhe = '') {
 	const d = $('#dlgTexto');
 	$('#dlgTexto-titulo').textContent = titulo;
+	$('#dlgTexto-detalhe').textContent = detalhe;
+	$('#dlgTexto-detalhe').hidden = !detalhe;
 	const inp = $('#dlgTexto-valor');
 	inp.value = valor;
 	d.showModal();
