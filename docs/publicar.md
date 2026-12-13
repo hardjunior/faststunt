@@ -46,6 +46,18 @@ Depois da primeira publicação feita pelo GitHub Actions:
 
 Daí em diante só o workflow consegue publicar.
 
+Cada versão publicada fica em **Staged Packages** no npmjs.com até a aprovares; só
+então passa a `latest`.
+
+### Se a publicação der 404
+
+`404 Not Found - PUT https://registry.npmjs.org/faststunt` quer dizer que o npm não
+aceitou a identidade do workflow e não encontrou nenhum trusted publisher do pacote
+que lhe corresponda. Confere em **npmjs.com/package/faststunt/access** que o registo
+está guardado e que os quatro campos batem letra a letra com a tabela acima (sem
+espaços, sem `hardjunior/` no repositório, sem `.github/workflows/` no ficheiro).
+Depois basta voltar a correr o trabalho que falhou: `gh run rerun <id> --failed`.
+
 O ambiente `npm` no GitHub (**Settings → Environments**) também aceita
 **Required reviewers**. Com isso, cada publicação espera por um clique teu.
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.2 — 2026-12-13
+
+- A 0.6.1 foi a primeira versão publicada pelo GitHub Actions; retirado o passo
+  temporário de diagnóstico do `publicar.yml`.
+- [docs/publicar.md](docs/publicar.md) explica o 404 na publicação e a aprovação em
+  Staged Packages.
+
 ## 0.6.1 — 2026-12-13
 
 - **Publicação por tag:** enviar `vX.Y.Z` corre os testes, publica no npm por trusted
