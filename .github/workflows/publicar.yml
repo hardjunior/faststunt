@@ -50,6 +50,25 @@ jobs:
             echo "publicar=sim" >> "$GITHUB_OUTPUT"
           fi
       - run: npm ci
+      # Diagnóstico temporário do trusted publishing: mostra a identidade que o
+      # GitHub apresenta e a resposta do npm à troca. Nunca escreve tokens.
+      - name: Diagnóstico do trusted publishing
+        if: steps.versao.outputs.publicar == 'sim'
+        run: |
+          node --input-type=module -e '
+            const u = process.env.ACTIONS_ID_TOKEN_REQUEST_URL, t = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN;
+            if (!u || !t) { console.log("Sem pedido de identidade disponível (falta id-token: write?)"); process.exit(0); }
+            const r = await fetch(u + "&audience=npm:registry.npmjs.org", { headers: { Authorization: "bearer " + t } });
+            const id = (await r.json()).value;
+            console.log("::add-mask::" + id);
+            const c = JSON.parse(Buffer.from(id.split(".")[1], "base64url").toString());
+            for (const k of ["repository", "repository_owner", "workflow_ref", "job_workflow_ref", "environment", "ref", "event_name"])
+              console.log(k.padEnd(18), c[k] ?? "(vazio)");
+            const x = await fetch("https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/faststunt",
+              { method: "POST", headers: { Authorization: "Bearer " + id } });
+            let corpo = {}; try { corpo = await x.json(); } catch {}
+            console.log("troca no npm:", x.status, x.ok ? "aceite" : (corpo.message || corpo.error || "sem mensagem"));
+          '
       - name: Publicar no npm
         if: steps.versao.outputs.publicar == 'sim'
         run: npm publish --access public
