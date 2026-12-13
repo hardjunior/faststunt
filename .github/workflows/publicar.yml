@@ -1,0 +1,67 @@
+# Publica no npm quando se envia uma tag vX.Y.Z que bate com o package.json.
+# Sem token: usa trusted publishing (OIDC). Configuração única no npmjs.com,
+# explicada em docs/publicar.md. Depois cria a release no GitHub com a secção
+# da versão no CHANGELOG.
+name: Publicar
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+
+jobs:
+  testes:
+    uses: ./.github/workflows/testes.yml
+
+  publicar:
+    needs: testes
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: write # release no GitHub
+      id-token: write # trusted publishing e proveniência
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: npm recente (trusted publishing precisa de 11.5.1 ou mais)
+        run: npm install -g npm@latest
+      - name: A tag bate com o package.json
+        id: versao
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::A tag é $GITHUB_REF_NAME mas o package.json diz $v."
+            exit 1
+          fi
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+          if npm view "faststunt@$v" version >/dev/null 2>&1; then
+            echo "::notice::A $v já está no npm: só crio a release."
+            echo "publicar=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "publicar=sim" >> "$GITHUB_OUTPUT"
+          fi
+      - run: npm ci
+      - name: Publicar no npm
+        if: steps.versao.outputs.publicar == 'sim'
+        run: npm publish --access public
+      - name: Release no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.versao.outputs.v }}
+        run: |
+          awk -v v="$V" 'index($0, "## " v " ") == 1 {f=1; next} /^## / && f {exit} f' CHANGELOG.md > notas.md
+          [ -s notas.md ] || echo "Versão $V." > notas.md
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --notes-file notas.md
+          else
+            gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file notas.md --verify-tag
+          fi

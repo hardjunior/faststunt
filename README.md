@@ -1,5 +1,7 @@
 # faststunt
 
+[![Testes](https://github.com/hardjunior/faststunt/actions/workflows/testes.yml/badge.svg)](https://github.com/hardjunior/faststunt/actions/workflows/testes.yml) [![npm](https://img.shields.io/npm/v/faststunt)](https://www.npmjs.com/package/faststunt)
+
 > **EN:** Code map for AI agents (tree-sitter AST graph + RAG + PHP method slicing),
 > scheduled backups and git hooks — one installable CLI with a local config page.
 > Docs are in Portuguese.
@@ -155,6 +157,7 @@ Antes de ler ficheiros PHP inteiros, usa o faststunt (saída curta, --json dispo
 - [docs/configuracao.md](docs/configuracao.md): todas as opções do `faststunt.config.json`
 - [docs/adaptadores.md](docs/adaptadores.md): como escrever um adaptador
 - [docs/ferramentas.md](docs/ferramentas.md): a página Ferramentas e `faststunt sintaxe`
+- [docs/publicar.md](docs/publicar.md): como sai uma versão (tag → testes → npm → release)
 - [docs/seguranca.md](docs/seguranca.md): o que o faststunt faz com credenciais e dados
 - [CHANGELOG.md](CHANGELOG.md)
 

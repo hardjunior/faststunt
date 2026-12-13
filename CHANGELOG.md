@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.1 — 2026-12-13
+
+- **Publicação por tag:** enviar `vX.Y.Z` corre os testes, publica no npm por trusted
+  publishing (sem token, com proveniência) e cria a release no GitHub com esta secção
+  do CHANGELOG. Ver [docs/publicar.md](docs/publicar.md).
+- **Testes no GitHub Actions** em cada push e pull request: Linux e Windows, Node 22 e 24.
+- Corrigido o travessão da descrição do pacote, que aparecia como «â€”» no npm.
+
 ## 0.6.0 — 2026-12-13
 
 - **Operações de desenvolvimento na página Ferramentas:**
