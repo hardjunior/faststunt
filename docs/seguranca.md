@@ -38,6 +38,16 @@
     guardados nem enviados à página;
   - `<dados>/ia-cache.json` guarda esses metadados e até onde cada registo foi lido;
   - `"ia": { "ativo": false }` desliga a leitura das conversas.
+- **Ferramentas** (`ferramentas` no config):
+  - só correm os comandos escritos no ficheiro de configuração. O `PUT /api/config`
+    recusa qualquer mudança em `ferramentas`, por isso a página não pode criar nem
+    alterar comandos;
+  - correm sem shell (`spawn` com uma lista de argumentos), e os valores escolhidos
+    na página são validados por lista fechada, padrão ou interruptor;
+  - as que alteram dados (`confirmar`) pedem que se escreva uma palavra antes de correr;
+  - o relatório HTML de uma ferramenta é mostrado num `iframe` com `sandbox`, sem scripts.
+- **Plano de commits**: o painel só propõe e copia comandos. Nunca corre `git add`
+  nem `git commit`.
 - O cabeçalho `Host` é verificado, o que impede ataques de *DNS rebinding*.
 - CSP restritiva:
   - scripts só do próprio servidor (`script-src 'self'`, sem inline);

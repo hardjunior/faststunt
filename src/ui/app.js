@@ -19,6 +19,11 @@ const ROTAS = {
 	mapaNo: '/api/mapa/no',
 	mapaImpacto: '/api/mapa/impacto',
 	git: '/api/git',
+	gitCommits: '/api/git/commits',
+	ferramentas: '/api/ferramentas',
+	ferramentasCorrer: '/api/ferramentas/correr',
+	ferramentasParar: '/api/ferramentas/parar',
+	ferramentasRelatorio: '/api/ferramentas/relatorio',
 };
 
 // ------------------------------------------------------------------ acesso
@@ -238,8 +243,12 @@ function mostrar(nome) {
 	if (nome === 'gitia') import('./gitia.js').then((m) => m.abrir({ api, el, icone, toast, relativo }));
 	else if (gitiaCarregado) import('./gitia.js').then((m) => m.pausar());
 	if (nome === 'gitia') gitiaCarregado = true;
+	if (nome === 'ferramentas') import('./ferramentas.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog }));
+	else if (ferCarregado) import('./ferramentas.js').then((m) => m.pausar());
+	if (nome === 'ferramentas') ferCarregado = true;
 }
 let gitiaCarregado = false;
+let ferCarregado = false;
 
 let mapaCarregado = false;
 async function abrirMapa() {
@@ -265,10 +274,11 @@ async function abrirMapa() {
 }
 
 // ------------------------------------------------------------------ INÍCIO
-const SELO = { ok: 'ok', 'sem-alteracoes': 'ok', simulado: 'info', ocupado: 'aviso', erro: 'erro' };
-const NOME_ESTADO = { ok: 'correu bem', 'sem-alteracoes': 'nada mudou', simulado: 'simulado', ocupado: 'já estava a correr', erro: 'falhou' };
-const NOME_TIPO = (t) =>
-	({ 'backup-rapido': 'Backup rápido', 'backup-completo': 'Backup completo', indexar: 'Indexação RAG' })[t] || (t.startsWith('hook-') ? `Hook ${t.slice(5)}` : t);
+const SELO = { ok: 'ok', 'sem-alteracoes': 'ok', simulado: 'info', ocupado: 'aviso', aviso: 'aviso', erro: 'erro' };
+const NOME_ESTADO = { ok: 'correu bem', 'sem-alteracoes': 'nada mudou', simulado: 'simulado', ocupado: 'já estava a correr', aviso: 'com pontos a ver', erro: 'falhou' };
+const NOME_TIPO = (t, r) =>
+	({ 'backup-rapido': 'Backup rápido', 'backup-completo': 'Backup completo', indexar: 'Indexação RAG' })[t] ||
+	(t.startsWith('hook-') ? `Hook ${t.slice(5)}` : t.startsWith('ferramenta-') ? r?.nome || t.slice(11) : t);
 
 function proximosAgendados() {
 	const lista = [];
@@ -314,7 +324,7 @@ function renderInicio() {
 						'li',
 						{},
 						el('span', { class: `bola ${SELO[r.estado] || ''}` }),
-						el('div', {}, el('b', {}, NOME_TIPO(r.tipo)), ' ', el('small', {}, `· ${NOME_ESTADO[r.estado] || r.estado}${r.tamanho ? ' · ' + fmtBytes(r.tamanho) : ''}${r.duracaoMs ? ' · ' + fmtDur(r.duracaoMs) : ''}`)),
+						el('div', {}, el('b', {}, NOME_TIPO(r.tipo, r)), ' ', el('small', {}, `· ${NOME_ESTADO[r.estado] || r.estado}${r.tamanho ? ' · ' + fmtBytes(r.tamanho) : ''}${r.duracaoMs ? ' · ' + fmtDur(r.duracaoMs) : ''}`)),
 						el('small', { title: fmtData(r.inicio) }, relativo(r.inicio)),
 					),
 				)
@@ -668,7 +678,7 @@ function renderHistorico() {
 						'tr',
 						{},
 						el('td', { title: fmtData(r.inicio) }, relativo(r.inicio)),
-						el('td', {}, NOME_TIPO(r.tipo)),
+						el('td', {}, NOME_TIPO(r.tipo, r)),
 						el('td', {}, el('span', { class: `etq ${SELO[r.estado] || ''}` }, NOME_ESTADO[r.estado] || r.estado), r.avisos?.length ? [' ', el('span', { class: 'etq aviso', title: r.avisos.join('\n') }, `${r.avisos.length} aviso(s)`)] : null),
 						el('td', {}, fmtDur(r.duracaoMs)),
 						el('td', {}, r.tamanho ? `${fmtBytes(r.tamanho)} · ` : '', det),
@@ -679,12 +689,24 @@ function renderHistorico() {
 	);
 }
 
-async function verLog(r) {
+/** Mostra o log de uma execução; com `vivo`, vai atualizando enquanto o diálogo está aberto. */
+let logAberto = null; // id do log no diálogo (um log vivo antigo não se sobrepõe a outro)
+async function verLog(r, vivo = false, repetir = false) {
+	if (!repetir) logAberto = r.id;
+	else if (logAberto !== r.id) return;
 	try {
 		const { linhas } = await api('GET', 'log', undefined, { id: r.id });
-		$('#logTitulo').textContent = `${NOME_TIPO(r.tipo)} · ${fmtData(r.inicio)}`;
-		$('#logTexto').textContent = linhas.join('\n');
-		$('#dlgLog').showModal();
+		$('#logTitulo').textContent = `${NOME_TIPO(r.tipo, r)} · ${fmtData(r.inicio)}${vivo ? ' · a correr' : ''}`;
+		const pre = $('#logTexto');
+		const noFim = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+		pre.textContent = linhas.join('\n');
+		if (!$('#dlgLog').open) $('#dlgLog').showModal();
+		if (vivo && noFim) pre.scrollTop = pre.scrollHeight;
+		if (vivo) {
+			const fim = linhas.some((l) => l.startsWith('— terminou com o código'));
+			if (fim) $('#logTitulo').textContent = `${NOME_TIPO(r.tipo, r)} · ${fmtData(r.inicio)}`;
+			else setTimeout(() => $('#dlgLog').open && verLog(r, true, true), 1500);
+		}
 	} catch (e) {
 		toast(e.message, 'erro');
 	}

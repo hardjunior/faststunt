@@ -232,6 +232,120 @@ async function carregar(manual) {
 	}
 }
 
+// ------------------------------------------------------------------ plano de commits
+let plano = null; // { grupos:[{id, mensagem, ficheiros:[...]}], decidir:[...], staged }
+
+const aspas = (s) => `"${String(s).replace(/["`$]/g, '')}"`;
+function comandos(g) {
+	if (!g.ficheiros.length) return '';
+	return `git add -- ${g.ficheiros.map((f) => aspas(f.caminho)).join(' ')}\ngit commit -m ${aspas(g.mensagem)}`;
+}
+function copiar(txt, msg) {
+	navigator.clipboard?.writeText(txt).then(
+		() => ctx.toast(msg, 'info', 2500),
+		() => ctx.toast('O navegador não deixou copiar.', 'erro'),
+	);
+}
+
+function moverPara(caminho, destinoId) {
+	let f = null;
+	for (const g of plano.grupos) {
+		const i = g.ficheiros.findIndex((x) => x.caminho === caminho);
+		if (i >= 0) f = g.ficheiros.splice(i, 1)[0];
+	}
+	const i = plano.decidir.findIndex((x) => x.caminho === caminho);
+	if (i >= 0) f = plano.decidir.splice(i, 1)[0];
+	if (!f) return;
+	if (destinoId === '_decidir') plano.decidir.push(f);
+	else plano.grupos.find((g) => g.id === destinoId)?.ficheiros.push({ ...f, motivo: 'movido por ti' });
+	desenharPlano();
+}
+
+function seletorGrupo(f, atual) {
+	const { el } = ctx;
+	const opcoes = [el('option', { value: '_decidir' }, 'A decidir')];
+	plano.grupos.forEach((g, i) => opcoes.push(el('option', { value: g.id }, `${i + 1}. ${g.mensagem.slice(0, 60)}`)));
+	const s = el('select', { class: 'gitia-mover', 'aria-label': `Grupo de ${f.caminho}`, onchange: (e) => moverPara(f.caminho, e.target.value) }, opcoes);
+	s.value = atual;
+	return s;
+}
+
+function linhaFicheiro(f, atual) {
+	const { el } = ctx;
+	return el(
+		'li',
+		{},
+		el('div', { class: 'gitia-fich' }, el('span', { class: 'gitia-nome', title: f.caminho }, f.caminho), el('span', { class: 'gitia-pasta gitia-motivo' }, f.motivo)),
+		el('span', { class: 'gitia-linhas' }, f.mais || f.menos ? [el('span', { class: 'mais' }, `+${f.mais}`), ' ', el('span', { class: 'menos' }, `−${f.menos}`)] : f.estado === 'novo' ? 'novo' : ''),
+		seletorGrupo(f, atual),
+	);
+}
+
+function desenharPlano() {
+	const { el, icone } = ctx;
+	const corpo = $('#gitia-plano-corpo');
+	if (!plano) return;
+	if (!plano.grupos.some((g) => g.ficheiros.length) && !plano.decidir.length) {
+		corpo.replaceChildren(el('p', { class: 'vazio' }, 'Nada por commitar.'));
+		return;
+	}
+	const porId = new Map(plano.grupos.map((g, i) => [g.id, i + 1]));
+	corpo.replaceChildren(
+		plano.staged
+			? el('p', { class: 'avisos-no' }, icone('dica'), el('span', {}, `Já há ${plano.staged} ficheiro${plano.staged > 1 ? 's' : ''} em staged: entram no primeiro commit que fizeres. Se não for isso que queres, corre antes `, el('code', {}, 'git restore --staged .'), '.'))
+			: null,
+		plano.decidir.length
+			? el(
+					'div',
+					{ class: 'gitia-grupo-plano decidir' },
+					el('h3', {}, icone('alerta'), 'A decidir', el('span', { class: 'etq aviso' }, String(plano.decidir.length)), el('small', {}, 'Mexidos por mais de uma conversa ou em conflito: escolhe o grupo de cada um.')),
+					el('ul', { class: 'gitia-lista' }, plano.decidir.map((f) => linhaFicheiro(f, '_decidir'))),
+				)
+			: null,
+		plano.grupos
+			.filter((g) => g.ficheiros.length)
+			.map((g) => {
+				const n = porId.get(g.id);
+				const sessao = g.sessao && dados?.sessoes?.find((s) => s.chave === g.sessao);
+				return el(
+					'div',
+					{ class: `gitia-grupo-plano ${g.fonte || ''}` },
+					el(
+						'div',
+						{ class: 'gitia-plano-cab' },
+						el('span', { class: 'gitia-num' }, String(n)),
+						el('input', { type: 'text', class: 'gitia-msg', value: g.mensagem, maxLength: 120, 'aria-label': `Mensagem do commit ${n}`, oninput: (e) => (g.mensagem = e.target.value.replace(/["`$]/g, "'")) }),
+						el('button', { type: 'button', class: 'bt pequeno', onclick: () => copiar(comandos(g), `Comandos do commit ${n} copiados.`) }, icone('copiar'), 'Copiar'),
+					),
+					el(
+						'p',
+						{ class: 'gitia-plano-sub' },
+						g.sessao ? [el('span', { class: 'gitia-ponto' }), nomeSessao(sessao || { titulo: g.titulo }), ' · '] : 'Sem conversa · ',
+						`${g.ficheiros.length} ficheiro${g.ficheiros.length > 1 ? 's' : ''}`,
+						g.depende.length ? ` · depois de ${g.depende.map((d) => porId.get(d)).filter(Boolean).map((x) => `#${x}`).join(', ')}` : '',
+					),
+					el('ul', { class: 'gitia-lista' }, g.ficheiros.map((f) => linhaFicheiro(f, g.id))),
+				);
+			}),
+	);
+}
+
+async function proporCommits() {
+	const b = $('#gitia-propor');
+	b.disabled = true;
+	try {
+		plano = await ctx.api('GET', 'gitCommits');
+		if (plano.semRepo) return ctx.toast('Esta pasta ainda não é um repositório git.', 'info');
+		$('#gitia-plano').hidden = false;
+		desenharPlano();
+		$('#gitia-plano').scrollIntoView({ behavior: 'smooth', block: 'start' });
+	} catch (e) {
+		ctx.toast(`Não consegui preparar o plano: ${e.message}`, 'erro');
+	} finally {
+		b.disabled = false;
+	}
+}
+
 let ligado = false;
 let relogio = null;
 export function abrir(c) {
@@ -239,6 +353,16 @@ export function abrir(c) {
 	if (!ligado) {
 		ligado = true;
 		$('#gitia-atualizar').addEventListener('click', () => carregar(true));
+		$('#gitia-propor').addEventListener('click', proporCommits);
+		$('#gitia-fechar-plano').addEventListener('click', () => {
+			$('#gitia-plano').hidden = true;
+			plano = null;
+		});
+		$('#gitia-copiar-tudo').addEventListener('click', () => {
+			const tudo = plano.grupos.filter((g) => g.ficheiros.length).map(comandos).join('\n\n');
+			copiar(tudo, `${plano.grupos.filter((g) => g.ficheiros.length).length} commits copiados, pela ordem proposta.`);
+			if (plano.decidir.length) ctx.toast(`${plano.decidir.length} ficheiro(s) a decidir ficaram de fora.`, 'info');
+		});
 		$('#gitia-todas').addEventListener('change', sessoes);
 		$$('#gitia-filtro button').forEach((b) =>
 			b.addEventListener('click', () => {

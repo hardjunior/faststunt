@@ -62,6 +62,12 @@ Backup e agendamento
 
 Hooks do git
   hooks instalar|remover|estado
+
+Ferramentas (as do projeto, definidas em "ferramentas" no config)
+  ferramentas                   lista as ferramentas e o último resultado de cada uma
+  ferramenta <id> [--chave=valor]  corre uma ferramenta (o resultado vai para o histórico)
+  sintaxe --js <pasta> --php <pasta> [--docker <container> --docker-dir <dir>] [--php-bin php]
+                                erros de sintaxe em JS (node --check) e PHP (php -l)
 `;
 
 function ctxFrom(fl) {
@@ -198,6 +204,41 @@ export async function main(argv) {
 		case 'hook': {
 			const { correrHook } = await import('./hooks/git.js');
 			return correrHook(ctxFrom(fl), pos[0], pos.slice(1));
+		}
+
+		// --------------------------------------------------------- ferramentas
+		case 'sintaxe': {
+			// --js e --php repetem-se: lidos à mão (o parseArgs guarda só o último)
+			const o = { js: [], php: [] };
+			for (let i = 1; i < argv.length; i++) {
+				const [k, v] = argv[i].includes('=') ? argv[i].split(/=(.*)/s) : [argv[i], argv[i + 1]];
+				const usaProx = !argv[i].includes('=');
+				if (k === '--js') o.js.push(v);
+				else if (k === '--php') o.php.push(v);
+				else if (k === '--docker') o.docker = v;
+				else if (k === '--docker-dir') o.dockerDir = v;
+				else if (k === '--php-bin') o.phpBin = v;
+				else continue;
+				if (usaProx) i++;
+			}
+			const { sintaxe } = await import('./ferramentas/sintaxe.js');
+			return sintaxe({ raiz: process.cwd(), ...o });
+		}
+		case 'ferramentas': {
+			const f = await import('./ferramentas/executar.js');
+			const ctx = ctxFrom(fl);
+			const r = f.listaComEstado(ctx);
+			emit(fl, r, r.length ? r.map((t) => `${t.id.padEnd(22)} ${t.nome}${t.ultimo ? `  — ${t.ultimo.estado}, ${t.ultimo.inicio}` : ''}`) : ['Sem ferramentas no config ("ferramentas.lista").']);
+			return 0;
+		}
+		case 'ferramenta': {
+			const f = await import('./ferramentas/executar.js');
+			const ctx = ctxFrom(fl);
+			const id = pos[0];
+			if (!id) throw new Error('ferramenta precisa de um id (vê "faststunt ferramentas")');
+			const valores = Object.fromEntries(Object.entries(fl).filter(([k]) => !['config', 'json'].includes(k)));
+			const r = await f.correrUma(ctx, id, valores, { eco: true });
+			return r.estado === 'ok' ? 0 : 1;
 		}
 
 		default:

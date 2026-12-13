@@ -160,6 +160,12 @@ Três tarefas: `backupRapido`, `backupCompleto` e `indexar`. Cada uma aceita:
 `faststunt agendar --aplicar` (ou o botão na página) cria, atualiza e remove as
 tarefas no Windows conforme o que estiver ligado.
 
+### `ferramentas`: a página «Ferramentas»
+
+Comandos de uso diário do projeto. Formato, argumentos, marcadores e regras de
+segurança: [ferramentas.md](ferramentas.md). Só se mudam no ficheiro: a página
+recusa guardar alterações a `ferramentas`.
+
 ### `ia`: o separador «Git e IA»
 
 ```json

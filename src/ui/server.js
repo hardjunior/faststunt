@@ -40,6 +40,7 @@ const STATIC = {
 	'/app.js': [path.join(here, 'app.js'), 'text/javascript; charset=utf-8'],
 	'/mapa.js': [path.join(here, 'mapa.js'), 'text/javascript; charset=utf-8'],
 	'/gitia.js': [path.join(here, 'gitia.js'), 'text/javascript; charset=utf-8'],
+	'/ferramentas.js': [path.join(here, 'ferramentas.js'), 'text/javascript; charset=utf-8'],
 	'/app.css': [path.join(here, 'app.css'), 'text/css; charset=utf-8'],
 	'/icone.svg': [path.join(here, 'icone.svg'), 'image/svg+xml'],
 	'/vendor/3d-force-graph.js': [acharVendor(), 'text/javascript; charset=utf-8'],
@@ -279,6 +280,23 @@ async function servir(ctx0, { port, token, abrir, say }) {
 		}
 	};
 
+	/** Estado do git cruzado com as conversas de IA (ou { semRepo } se a pasta não for um repo). */
+	const gitCruzado = async () => {
+		const { estadoGit, commitsPorFicheiro } = await import('../ia/git.js');
+		const { lerSessoes, cruzar } = await import('../ia/sessoes.js');
+		const ia = ctx.cfg.ia || {};
+		let g;
+		try {
+			g = estadoGit(ctx.abs(ctx.cfg.codigo?.repo || '.'));
+		} catch (e) {
+			return { semRepo: true, erro: String(e.stderr || e.message).split('\n')[0] };
+		}
+		if (ia.ativo === false) return { ...cruzar(g, []), fontes: [], iaDesligada: true };
+		const dias = Number(ia.dias) || 14;
+		const s = lerSessoes({ repo: g.repo, dados: ctx.dados, dias, fontes: ia.fontes || [] });
+		return { ...cruzar(g, s.sessoes, commitsPorFicheiro(g.repo, dias)), fontes: s.fontes, dias };
+	};
+
 	const server = http.createServer(async (req, res) => {
 		try {
 			if (!hostsOk.has(req.headers.host || '')) return send(res, 421, { erro: 'host não permitido' });
@@ -307,6 +325,15 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					const raw = await lerCorpo(req);
 					const erros = validateConfig(raw);
 					if (erros.length) return send(res, 400, { erro: 'configuração inválida', erros });
+					// as ferramentas são comandos: só se mudam no ficheiro, nunca pela página
+					let atual = {};
+					try {
+						atual = JSON.parse(fs.readFileSync(ctx.file, 'utf-8'));
+					} catch {
+						/* ficheiro ilegível: o saveConfig trata */
+					}
+					if (JSON.stringify(raw.ferramentas ?? null) !== JSON.stringify(atual.ferramentas ?? null))
+						return send(res, 400, { erro: 'As ferramentas só se mudam no ficheiro de configuração', erros: [`edita "ferramentas" em ${ctx.file}: são comandos, por isso a página não os pode criar nem alterar`] });
 					saveConfig(ctx.file, raw);
 					reload();
 					return send(res, 200, { ok: true });
@@ -346,19 +373,53 @@ async function servir(ctx0, { port, token, abrir, say }) {
 				}
 				case 'GET /api/git': {
 					// estado do git + conversas de IA que mexeram em cada ficheiro (só leitura, só metadados)
-					const { estadoGit, commitsPorFicheiro } = await import('../ia/git.js');
-					const { lerSessoes, cruzar } = await import('../ia/sessoes.js');
-					const ia = ctx.cfg.ia || {};
-					let g;
+					return send(res, 200, await gitCruzado());
+				}
+				case 'GET /api/ferramentas': {
+					const f = await import('../ferramentas/executar.js');
+					return send(res, 200, { ferramentas: f.listaComEstado(ctx) });
+				}
+				case 'POST /api/ferramentas/correr': {
+					// só ids do config; os valores são validados em montar() antes de lançar
+					const { pedidos } = await lerCorpo(req);
+					if (!Array.isArray(pedidos) || !pedidos.length || pedidos.length > 50) return send(res, 400, { erro: 'pedido inválido' });
+					const f = await import('../ferramentas/executar.js');
 					try {
-						g = estadoGit(ctx.abs(ctx.cfg.codigo?.repo || '.'));
+						return send(res, 200, f.lancar(ctx, pedidos.map((p) => ({ id: String(p?.id || ''), valores: p?.valores && typeof p.valores === 'object' ? p.valores : {} }))));
 					} catch (e) {
-						return send(res, 200, { semRepo: true, erro: String(e.stderr || e.message).split('\n')[0] });
+						return send(res, 400, { erro: e.message });
 					}
-					if (ia.ativo === false) return send(res, 200, { ...cruzar(g, []), fontes: [], iaDesligada: true });
-					const dias = Number(ia.dias) || 14;
-					const s = lerSessoes({ repo: g.repo, dados: ctx.dados, dias, fontes: ia.fontes || [] });
-					return send(res, 200, { ...cruzar(g, s.sessoes, commitsPorFicheiro(g.repo, dias)), fontes: s.fontes, dias });
+				}
+				case 'POST /api/ferramentas/parar': {
+					const { id } = await lerCorpo(req);
+					const f = await import('../ferramentas/executar.js');
+					return send(res, 200, { parada: f.parar(String(id || '')) });
+				}
+				case 'GET /api/ferramentas/relatorio': {
+					// o HTML vai como texto: a página mostra-o num iframe sandbox (sem scripts)
+					const f = await import('../ferramentas/executar.js');
+					const p = f.relatorio(ctx, String(url.searchParams.get('id') || ''));
+					if (!p) return send(res, 404, { erro: 'esta ferramenta ainda não gerou relatório' });
+					const st = fs.statSync(p);
+					if (st.size > 20 * 1024 * 1024) return send(res, 413, { erro: 'relatório grande demais para mostrar aqui', caminho: p });
+					return send(res, 200, { html: fs.readFileSync(p, 'utf-8'), caminho: p, quando: st.mtime.toISOString() });
+				}
+				case 'GET /api/git/commits': {
+					// plano de commits: só propõe; o painel nunca corre git add/commit
+					const d = await gitCruzado();
+					if (d.semRepo) return send(res, 200, d);
+					const { planoCommits, dependenciasDoGrafo } = await import('../ia/commits.js');
+					let deps = new Map();
+					try {
+						const paraRepo = (rel) => {
+							const r = path.relative(d.repo, path.resolve(ctx.raiz, rel));
+							return r.startsWith('..') || path.isAbsolute(r) ? null : r.split(path.sep).join('/');
+						};
+						deps = await comGrafo((db) => dependenciasDoGrafo(db, paraRepo, d.ficheiros.map((f) => f.caminho)));
+					} catch {
+						/* sem grafo: ordena só pela camada */
+					}
+					return send(res, 200, { ...planoCommits(d, deps), sessoes: d.sessoes.map((s) => ({ chave: s.chave, titulo: s.titulo, fonte: s.fonte })) });
 				}
 				case 'GET /api/mapa': {
 					const { dadosMapa } = await import('../graph/mapa.js');

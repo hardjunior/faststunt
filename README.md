@@ -30,7 +30,14 @@ proteger esse projeto:
   - o que está staged, modificado ou novo, com linhas +/- e ramo à frente/atrás;
   - que conversa do Claude Code ou do Codex mexeu em cada ficheiro desde o último
     commit, e os ficheiros mexidos por mais de uma conversa;
-  - só leitura: nunca faz add, commit nem push, e não lê o texto das conversas.
+  - só leitura: nunca faz add, commit nem push, e não lê o texto das conversas;
+  - **plano de commits**: agrupa por conversa, junta os ficheiros sem conversa pelo
+    domínio e ordena pelas dependências do código; copias os comandos e decides.
+- **Ferramentas e saúde do projeto**:
+  - as ferramentas de uso diário do projeto (testes, auditorias, complexidade,
+    sintaxe, estado da BD) num clique, com log ao vivo e histórico;
+  - «Validar o projeto» corre todas as verificações e resume em «Saúde do projeto»;
+  - `faststunt sintaxe` verifica JS (`node --check`) e PHP (`php -l`, também em Docker).
 
 Inspirado no [Graphify](https://github.com/Graphify-Labs/graphify): grafo por AST,
 perguntas `callers`/`callees`/`path`, relatório de hubs e hooks do git.
@@ -144,6 +151,7 @@ Antes de ler ficheiros PHP inteiros, usa o faststunt (saída curta, --json dispo
 
 - [docs/configuracao.md](docs/configuracao.md): todas as opções do `faststunt.config.json`
 - [docs/adaptadores.md](docs/adaptadores.md): como escrever um adaptador
+- [docs/ferramentas.md](docs/ferramentas.md): a página Ferramentas e `faststunt sintaxe`
 - [docs/seguranca.md](docs/seguranca.md): o que o faststunt faz com credenciais e dados
 - [CHANGELOG.md](CHANGELOG.md)
 

@@ -15,6 +15,9 @@
   <symbol id="i-backup" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.2"/><path d="M5 9v9.8A1.2 1.2 0 0 0 6.2 20h11.6a1.2 1.2 0 0 0 1.2-1.2V9M10 13h4"/></symbol>
   <symbol id="i-agenda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-codigo" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></symbol>
+  <symbol id="i-ferramenta" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 12.6a6 6 0 0 1-7.7 1.6l-6.6 6.6a2 2 0 0 1-2.8-2.8l6.6-6.6A6 6 0 0 1 12.1 3.7l1.3 1.3a4 4 0 0 0 1.3 1.3Z"/></symbol>
+  <symbol id="i-parar" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+  <symbol id="i-correr" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5L8 5.5Z"/></symbol>
   <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="5.5" r="2"/><circle cx="6" cy="18.5" r="2"/><circle cx="18" cy="8.5" r="2"/><path d="M6 7.5v9M18 10.5c0 4-5 3.5-11 6.5"/></symbol>
   <symbol id="i-conversa" viewBox="0 0 24 24"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-7l-4.5 3.5V16.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5Z"/></symbol>
   <symbol id="i-mao" viewBox="0 0 24 24"><path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11m0-5.5V5a1.5 1.5 0 0 1 3 0v6m0-4.5a1.5 1.5 0 0 1 3 0V13c0 4-2.5 7-6.5 7-2.6 0-4.1-1.3-5.4-3.4L3.6 13.4a1.5 1.5 0 0 1 2.5-1.6L8 14"/></symbol>
@@ -64,6 +67,7 @@
     <button type="button" data-vista="agenda"><svg class="i"><use href="#i-agenda"/></svg>Agendamento</button>
     <button type="button" data-vista="codigo"><svg class="i"><use href="#i-codigo"/></svg>Código e RAG</button>
     <button type="button" data-vista="gitia"><svg class="i"><use href="#i-git"/></svg>Git e IA</button>
+    <button type="button" data-vista="ferramentas"><svg class="i"><use href="#i-ferramenta"/></svg>Ferramentas</button>
     <button type="button" data-vista="historico"><svg class="i"><use href="#i-historico"/></svg>Histórico</button>
     <button type="button" data-vista="avancado"><svg class="i"><use href="#i-avancado"/></svg>Avançado</button>
   </nav>
@@ -282,9 +286,19 @@
   <section class="vista" data-vista="gitia" hidden>
     <header class="cab">
       <div><h1>Git e IA</h1><p class="sub">O que está por commitar e que conversa de IA mexeu em cada ficheiro. Só leitura: o painel nunca faz add, commit nem push.</p></div>
-      <div class="acoes"><button type="button" class="bt" id="gitia-atualizar"><svg class="i"><use href="#i-atualizar"/></svg>Atualizar</button></div>
+      <div class="acoes">
+        <button type="button" class="bt" id="gitia-atualizar"><svg class="i"><use href="#i-atualizar"/></svg>Atualizar</button>
+        <button type="button" class="bt primario" id="gitia-propor"><svg class="i"><use href="#i-caminho"/></svg>Propor commits</button>
+      </div>
     </header>
     <div class="kpis" id="gitia-kpis"></div>
+    <section class="cartao" id="gitia-plano" hidden>
+      <div class="cartao-cab"><h2>Plano de commits</h2>
+        <div class="acoes"><button type="button" class="bt pequeno" id="gitia-copiar-tudo"><svg class="i"><use href="#i-copiar"/></svg>Copiar todos</button> <button type="button" class="bt pequeno fantasma" id="gitia-fechar-plano"><svg class="i"><use href="#i-fechar"/></svg>Fechar</button></div>
+      </div>
+      <p class="dica">Uma proposta: agrupa pelo que cada conversa fez e ordena pelas dependências do código. Revê as mensagens, muda ficheiros de grupo se preciso e copia os comandos. O painel nunca corre o git por ti.</p>
+      <div id="gitia-plano-corpo"></div>
+    </section>
     <div class="gitia-grelha">
       <section class="cartao">
         <div class="cartao-cab"><h2>Por commitar</h2>
@@ -303,11 +317,21 @@
     </div>
   </section>
 
+  <!-- ================================================================ FERRAMENTAS -->
+  <section class="vista" data-vista="ferramentas" hidden>
+    <header class="cab">
+      <div><h1>Ferramentas</h1><p class="sub">Valida o projeto e corre as ferramentas de uso diário. Cada execução fica no Histórico, com o log completo.</p></div>
+      <div class="acoes"><button type="button" class="bt primario" id="fer-validar"><svg class="i"><use href="#i-ok"/></svg>Validar o projeto</button></div>
+    </header>
+    <section class="cartao" id="fer-saude"></section>
+    <div id="fer-grupos"></div>
+  </section>
+
   <!-- ================================================================ HISTÓRICO -->
   <section class="vista" data-vista="historico" hidden>
     <header class="cab"><div><h1>Histórico</h1><p class="sub">Cada execução tem o seu log completo.</p></div>
       <div class="acoes segmentado" id="filtro-hist">
-        <button type="button" data-v="" class="ativo">Tudo</button><button type="button" data-v="backup">Backups</button><button type="button" data-v="indexar">RAG</button><button type="button" data-v="hook">Hooks</button>
+        <button type="button" data-v="" class="ativo">Tudo</button><button type="button" data-v="backup">Backups</button><button type="button" data-v="indexar">RAG</button><button type="button" data-v="hook">Hooks</button><button type="button" data-v="ferramenta">Ferramentas</button>
       </div>
     </header>
     <section class="cartao"><table class="tabela"><thead><tr><th>Quando</th><th>O quê</th><th>Resultado</th><th>Duração</th><th>Detalhe</th><th></th></tr></thead><tbody id="runs"></tbody></table></section>
@@ -336,6 +360,11 @@
 <dialog id="dlgLog">
   <div class="dlg-cab"><h3 id="logTitulo">Log</h3><button type="button" class="bt fantasma" id="fecharLog">Fechar</button></div>
   <pre id="logTexto"></pre>
+</dialog>
+
+<dialog id="dlgRelatorio">
+  <div class="dlg-cab"><h3 id="relTitulo">Relatório</h3><button type="button" class="bt fantasma" id="fecharRel">Fechar</button></div>
+  <iframe id="relQuadro" sandbox="" title="Relatório da ferramenta"></iframe>
 </dialog>
 
 <dialog id="dlgTexto">

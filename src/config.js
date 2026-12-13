@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { errosFerramentas } from './ferramentas/executar.js';
 
 export const CONFIG_NAME = 'faststunt.config.json';
 
@@ -80,6 +81,11 @@ export const DEFAULTS = {
 		dias: 14, // conversas com atividade nos últimos N dias
 		fontes: [], // vazio = Claude Code (CLAUDE_CONFIG_DIR ou ~/.claude) e Codex (CODEX_HOME ou ~/.codex)
 		// ex.: [{ "tipo": "claude", "pasta": "D:/.claude/projects" }, { "tipo": "codex", "pasta": "C:/Users/eu/.codex" }]
+	},
+	// Página "Ferramentas": comandos de uso diário do projeto (auditorias, testes, sintaxe...).
+	// Só se editam no ficheiro (o painel não as pode criar nem alterar). Ver docs/ferramentas.md.
+	ferramentas: {
+		lista: [], // [{ "id": "testes", "nome": "Testes", "grupo": "Validar", "comando": ["vendor/bin/phpunit"], "validar": true }]
 	},
 };
 
@@ -188,6 +194,10 @@ export function validateConfig(raw) {
 			for (const [k, v] of Object.entries(mp.cores || {})) if (!/^#[0-9a-f]{6}$/i.test(v)) erros.push(`ui.mapa.cores.${k} tem de ser #rrggbb`);
 			if (mp.vistas !== undefined && !Array.isArray(mp.vistas)) erros.push('ui.mapa.vistas tem de ser uma lista');
 		}
+	}
+	if (raw.ferramentas !== undefined) {
+		if (!isObj(raw.ferramentas)) erros.push('ferramentas tem de ser um objeto');
+		else erros.push(...errosFerramentas(raw.ferramentas));
 	}
 	const ia = raw.ia;
 	if (ia !== undefined) {

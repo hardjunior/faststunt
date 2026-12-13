@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 — 2026-12-12
+
+- **Plano de commits** no separador «Git e IA» («Propor commits»):
+  - um grupo por conversa; os ficheiros sem conversa juntam-se pelo domínio
+    (MapaVolta*, View/mapavolta, ...) ou pela pasta;
+  - os ficheiros mexidos por várias conversas ou em conflito ficam «a decidir»;
+  - ordem segura dentro do grupo (migrations → models → services → controllers →
+    rotas → views → assets → testes) e, entre grupos, pelas dependências do grafo;
+  - mensagem sugerida no estilo do histórico («Fix/Feat Domínio - resumo», sem
+    acentos), editável. Podes mudar ficheiros de grupo e copiar os comandos;
+    o painel nunca corre o git.
+- **Página «Ferramentas»** com **Saúde do projeto**:
+  - comandos de uso diário definidos em `ferramentas.lista` no config, com
+    argumentos validados, sem shell, log ao vivo, histórico e relatório HTML;
+  - «Validar o projeto» corre todas as `validar: true`, uma de cada vez;
+  - estados: em ordem, com pontos a ver (`avisoSe`) e a corrigir;
+  - a página não pode criar nem alterar ferramentas.
+- Novos comandos: `faststunt ferramentas`, `faststunt ferramenta <id>` e
+  `faststunt sintaxe --js/--php [--docker]`.
+
 ## 0.4.0 — 2026-12-12
 
 - **Separador «Git e IA»** no painel:
