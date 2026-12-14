@@ -34,6 +34,8 @@ const ROTAS = {
 	dockerTerminal: '/api/docker/terminal',
 	dockerDesktop: '/api/docker/desktop',
 	dockerParar: '/api/docker/parar',
+	dockerVivo: '/api/docker/vivo',
+	eventos: '/api/eventos',
 };
 
 // ------------------------------------------------------------------ acesso
@@ -197,6 +199,88 @@ function perderLigacao() {
 	setTimeout(tentar, 1500);
 }
 
+// ------------------------------------------------------------------ avisos do servidor
+// Uma ligação aberta (GET /api/eventos, Server-Sent Events lidos com fetch para o
+// código de acesso ir no cabeçalho). O servidor só diz "mudou X"; cada página vai
+// buscar o que precisa. Com a página escondida mais de 1 min, a ligação fecha
+// (o servidor desliga os vigias); ao voltar a ver-se, liga e recarrega.
+const ouvintes = new Set();
+function aoAviso(fn) {
+	ouvintes.add(fn);
+	return () => ouvintes.delete(fn);
+}
+const emitir = (a) => ouvintes.forEach((fn) => {
+	try {
+		fn(a);
+	} catch (e) {
+		console.error(e);
+	}
+});
+function esperarAviso(tipos, ms) {
+	return new Promise((r) => {
+		const off = aoAviso((a) => tipos.includes(a.tipo) && (clearTimeout(t), off(), r(a)));
+		const t = setTimeout(() => (off(), r(null)), ms);
+	});
+}
+let canal = null;
+let falhas = 0;
+async function ligarCanal() {
+	if (canal || !token) return;
+	const ac = new AbortController();
+	canal = ac;
+	try {
+		const res = await fetch(ROTAS.eventos, { headers: { 'X-Faststunt-Token': token }, signal: ac.signal });
+		if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+		if (falhas) emitir({ tipo: 'religado' });
+		falhas = 0;
+		const leitor = res.body.pipeThrough(new TextDecoderStream()).getReader();
+		let buf = '';
+		for (;;) {
+			const { value, done } = await leitor.read();
+			if (done) break;
+			buf += value;
+			let i;
+			while ((i = buf.indexOf('\n\n')) >= 0) {
+				const bloco = buf.slice(0, i);
+				buf = buf.slice(i + 2);
+				for (const l of bloco.split('\n'))
+					if (l.startsWith('data: '))
+						try {
+							emitir(JSON.parse(l.slice(6)));
+						} catch {
+							/* linha estragada: ignora */
+						}
+			}
+		}
+	} catch {
+		/* caiu: volta a tentar abaixo */
+	} finally {
+		if (canal === ac) canal = null;
+	}
+	if (ac.signal.aborted || document.hidden) return;
+	falhas++;
+	setTimeout(ligarCanal, [1000, 2000, 5000][falhas - 1] ?? 10000);
+}
+let escondida = null;
+let escondidaDesde = 0;
+document.addEventListener('visibilitychange', () => {
+	if (document.hidden) {
+		escondidaDesde = Date.now();
+		escondida = setTimeout(() => {
+			canal?.abort();
+			canal = null;
+		}, 60000);
+		return;
+	}
+	clearTimeout(escondida);
+	const longe = Date.now() - escondidaDesde > 10000;
+	if (!canal) {
+		falhas = 0;
+		ligarCanal();
+	}
+	if (longe) emitir({ tipo: 'visivel' });
+});
+
 // ------------------------------------------------------------------ config (cru + efetiva)
 function obter(caminho) {
 	const partes = caminho.split('.');
@@ -252,13 +336,13 @@ function mostrar(nome) {
 	if (location.hash !== '#/' + nome) history[location.hash.startsWith('#/') ? 'pushState' : 'replaceState'](null, '', '#/' + nome);
 	if (nome === 'mapa') abrirMapa();
 	else if (mapaCarregado) import('./mapa.js').then((m) => m.pausar());
-	if (nome === 'gitia') import('./gitia.js').then((m) => m.abrir({ api, el, icone, toast, relativo }));
+	if (nome === 'gitia') import('./gitia.js').then((m) => m.abrir({ api, el, icone, toast, relativo, aoAviso }));
 	else if (gitiaCarregado) import('./gitia.js').then((m) => m.pausar());
 	if (nome === 'gitia') gitiaCarregado = true;
-	if (nome === 'ferramentas') import('./ferramentas.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog }));
+	if (nome === 'ferramentas') import('./ferramentas.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog, aoAviso }));
 	else if (ferCarregado) import('./ferramentas.js').then((m) => m.pausar());
 	if (nome === 'ferramentas') ferCarregado = true;
-	if (nome === 'docker') import('./docker.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog, obter, definir }));
+	if (nome === 'docker') import('./docker.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog, obter, definir, aoAviso, fmtBytes }));
 	else if (dkCarregado) import('./docker.js').then((m) => m.pausar());
 	if (nome === 'docker') dkCarregado = true;
 }
@@ -749,8 +833,9 @@ async function executar(acao) {
 			return;
 		}
 		const t0 = new Date(desde).getTime() - 3000;
-		for (let i = 0; i < 1800; i++) {
-			await new Promise((r) => setTimeout(r, i < 10 ? 1000 : 2000));
+		for (let i = 0; i < 480; i++) {
+			// o servidor avisa quando o histórico muda; os 30 s são só a rede de segurança
+			await esperarAviso(['runs', 'religado', 'visivel'], 30000);
 			const { runs } = await api('GET', 'runs');
 			const r = runs.find((x) => x.tipo === tipo && new Date(x.inicio).getTime() >= t0);
 			if (r) {
@@ -898,8 +983,15 @@ if (!token) {
 	mostrar(daHash());
 	window.addEventListener('hashchange', () => daHash() !== vistaAtual && mostrar(daHash())); // favoritos e botão voltar
 }
-setInterval(() => {
-	if (document.hidden || !ligado || !estado) return;
-	if (vistaAtual === 'mapa' || $('#dlgLog').open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+// sem relógio: o Início recarrega quando o servidor avisa (execuções, tarefas, config)
+// ou quando a página volta a ver-se
+let estadoPendente = false;
+const recarregarEstado = () => {
+	if (!ligado || !estado) return;
+	if (vistaAtual === 'mapa' || $('#dlgLog').open || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return void (estadoPendente = true);
+	estadoPendente = false;
 	carregar();
-}, 20000);
+};
+aoAviso((a) => ['runs', 'tarefas', 'config', 'religado', 'visivel'].includes(a.tipo) && recarregarEstado());
+document.addEventListener('focusout', () => estadoPendente && setTimeout(() => estadoPendente && recarregarEstado(), 300));
+if (token) ligarCanal();

@@ -12,6 +12,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { startRun } from '../runs.js';
+import { avisar } from '../avisos.js';
+import * as vivo from './aoVivo.js';
 
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SERVICO = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/;
@@ -137,29 +139,81 @@ export function juntarServicos(nomes, ps) {
 	return todos.map((s) => porServico.get(s) || { servico: s, contentor: '', estado: 'por criar', saude: '', estadoTxt: '', imagem: '', portas: [] });
 }
 
-export async function motor() {
-	const r = await exec(['version', '--format', '{{.Server.Version}}'], { timeout: 10000 });
-	if (r.enoent) return { ok: false, erro: 'O comando docker não está instalado ou não está no PATH.' };
-	if (!r.ok || !r.out.trim()) return { ok: false, erro: 'O Docker não está a correr.' };
-	return { ok: true, versao: r.out.trim() };
+// ------------------------------------------------------------------ guardados (menos processos)
+// - motor: 60 s, ou até um aviso do Docker / uma ação acabar;
+// - serviços do compose: enquanto o ficheiro compose e o .env da pasta não mudarem;
+// - "compose ps" nunca se guarda (é o que muda).
+const MOTOR_MS = 60000;
+let motorGuardado = { t: 0, v: null };
+let servicosGuardados = { chave: '', v: null };
+
+export function esquecerDocker() {
+	motorGuardado = { t: 0, v: null };
 }
+
+export async function motor({ fresco = false } = {}) {
+	if (!fresco && motorGuardado.v && Date.now() - motorGuardado.t < MOTOR_MS) return motorGuardado.v;
+	const r = await exec(['version', '--format', '{{.Server.Version}}'], { timeout: 10000 });
+	let v;
+	if (r.enoent) v = { ok: false, erro: 'O comando docker não está instalado ou não está no PATH.' };
+	else if (!r.ok || !r.out.trim()) v = { ok: false, erro: 'O Docker não está a correr.' };
+	else v = { ok: true, versao: r.out.trim() };
+	motorGuardado = { t: Date.now(), v };
+	return v;
+}
+
+/** Chave da cache dos serviços: pasta + data de alteração do compose e do .env. */
+function chaveServicos(pasta, ficheiro) {
+	const m = (f) => {
+		try {
+			return fs.statSync(path.join(pasta, f)).mtimeMs;
+		} catch {
+			return 0;
+		}
+	};
+	return `${pasta}|${ficheiro}|${m(ficheiro)}|${m('.env')}`;
+}
+
+/** Nomes dos serviços (compose config --services), guardados enquanto os ficheiros não mudarem. */
+async function nomesServicos(p) {
+	const chave = chaveServicos(p.pasta, p.ficheiro);
+	if (servicosGuardados.chave === chave) return servicosGuardados.v;
+	const r = await exec(['compose', 'config', '--services'], { cwd: p.pasta });
+	const v = r.ok ? { ok: true, nomes: r.out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) } : { ok: false, enoent: r.enoent, erro: r.err.split('\n')[0] || 'o docker compose não leu o ficheiro' };
+	if (v.ok) servicosGuardados = { chave, v };
+	return v;
+}
+
+// ------------------------------------------------------------------ ao vivo (opcional)
+export function ligarVivo(ctx) {
+	const p = verificarPasta(ctx);
+	if (!p.ok) throw new Error(`Pasta do Docker: ${p.erro} (${p.pasta}).`);
+	return vivo.ligar(p.pasta, (tipo, dados) => {
+		if (tipo === 'docker') esquecerDocker();
+		avisar(tipo, dados);
+	});
+}
+export const desligarVivo = () => vivo.desligar();
+export const estadoVivo = () => vivo.estadoVivo();
 
 export function caminhoDesktop(ctx) {
 	const c = cfgDocker(ctx).desktop || (process.platform === 'win32' ? DESKTOP_WIN : '');
 	return c ? { caminho: c, existe: fs.existsSync(c) } : null;
 }
 
-export async function estado(ctx) {
+export async function estado(ctx, { fresco = false } = {}) {
 	const c = cfgDocker(ctx);
 	const p = verificarPasta(ctx);
-	const m = await motor();
+	const m = await motor({ fresco });
 	let servicos = [];
 	let erro = null;
 	if (m.ok && p.ok) {
-		const [cfgR, psR] = await Promise.all([exec(['compose', 'config', '--services'], { cwd: p.pasta }), exec(['compose', 'ps', '--all', '--format', 'json'], { cwd: p.pasta })]);
-		if (!cfgR.ok) erro = cfgR.err.split('\n')[0] || 'o docker compose não leu o ficheiro';
+		const [cfgR, psR] = await Promise.all([nomesServicos(p), exec(['compose', 'ps', '--all', '--format', 'json'], { cwd: p.pasta })]);
+		if (!cfgR.ok) erro = cfgR.erro;
+		// se o motor parou depois de guardado, o ps falha: deixa de confiar no guardado
+		if (!psR.ok) esquecerDocker();
 		try {
-			servicos = juntarServicos(cfgR.ok ? cfgR.out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) : [], psR.ok ? lerPs(psR.out) : []);
+			servicos = juntarServicos(cfgR.ok ? cfgR.nomes : [], psR.ok ? lerPs(psR.out) : []);
 		} catch (e) {
 			erro = `não percebi a resposta do docker compose ps: ${e.message}`;
 		}
@@ -175,15 +229,16 @@ export async function estado(ctx) {
 		consolaLivre: c.consolaLivre,
 		arrancarNoInicio: c.arrancarNoInicio,
 		emCurso: [...emCurso].map(([chave, e]) => ({ chave, runId: e.runId, inicio: e.inicio, nome: e.nome })),
+		vivo: vivo.estadoVivo(),
 	};
 }
 
 async function servicosDe(ctx) {
 	const p = verificarPasta(ctx);
 	if (!p.ok) throw new Error(`Pasta do Docker: ${p.erro} (${p.pasta}).`);
-	const r = await exec(['compose', 'config', '--services'], { cwd: p.pasta });
-	if (!r.ok) throw new Error(r.enoent ? 'O comando docker não está instalado ou não está no PATH.' : r.err.split('\n')[0] || 'O docker compose não leu o ficheiro.');
-	return { pasta: p.pasta, nomes: r.out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean) };
+	const r = await nomesServicos(p);
+	if (!r.ok) throw new Error(r.enoent ? 'O comando docker não está instalado ou não está no PATH.' : r.erro);
+	return { pasta: p.pasta, nomes: r.nomes };
 }
 
 async function validarServico(ctx, servico) {
@@ -248,6 +303,7 @@ function correr(ctx, chave, nome, args, { cwd, tempoMax = 600, eco = false } = {
 			return resolve(run.end('erro', { nome, codigo: null, resumo: e.message }));
 		}
 		emCurso.set(chave, { runId: run.id, inicio, filho, nome });
+		avisar('docker');
 		const tempo = setTimeout(() => {
 			run.log(`\nTempo máximo (${tempoMax} s) esgotado: a parar.`);
 			filho.kill();
@@ -260,6 +316,8 @@ function correr(ctx, chave, nome, args, { cwd, tempoMax = 600, eco = false } = {
 			clearTimeout(tempo);
 			if (resto) linha(resto);
 			emCurso.delete(chave);
+			esquecerDocker();
+			avisar('docker');
 			if (erro) linha(erro.code === 'ENOENT' ? 'O comando docker não está instalado ou não está no PATH.' : erro.message);
 			const est = codigo === 0 ? 'ok' : 'erro';
 			run.log(`\n— terminou com o código ${codigo ?? '(sem código)'}: ${est === 'ok' ? 'em ordem' : 'falhou'}`);
@@ -343,7 +401,7 @@ export async function abrirDesktop(ctx, { esperar = 0 } = {}) {
 	spawn(d.caminho, [], { detached: true, stdio: 'ignore' }).unref(); // janela visível de propósito: o Docker Desktop
 	for (let t = 0; t < esperar; t += 3) {
 		await new Promise((r) => setTimeout(r, 3000));
-		if ((await motor()).ok) return { aberto: true, pronto: true };
+		if ((await motor({ fresco: true })).ok) return { aberto: true, pronto: true };
 	}
 	return { aberto: true, pronto: false };
 }
@@ -352,7 +410,7 @@ export async function abrirDesktop(ctx, { esperar = 0 } = {}) {
 export async function arrancarTudo(ctx, log = console.log) {
 	const p = verificarPasta(ctx);
 	if (!p.ok) return log(`[AVISO] docker: ${p.erro} (${p.pasta})`), false;
-	if (!(await motor()).ok) {
+	if (!(await motor({ fresco: true })).ok) {
 		if (process.platform !== 'win32') return log('[AVISO] docker: o motor não está a correr'), false;
 		log('[..] a abrir o Docker Desktop (até 2 min)…');
 		try {

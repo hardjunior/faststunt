@@ -5,7 +5,7 @@ const $ = (s, r = document) => r.querySelector(s);
 
 let ctx = null;
 let lista = [];
-let relogio = null;
+let largar = null; // desliga dos avisos ao sair da página
 let ligado = false;
 const valores = new Map(); // id -> { nome: valor } escolhidos na página (sobrevivem ao redesenho)
 
@@ -188,14 +188,6 @@ async function carregar() {
 	} catch (e) {
 		ctx.toast(`Não consegui ler as ferramentas: ${e.message}`, 'erro');
 	}
-	agendar();
-}
-
-function agendar() {
-	clearTimeout(relogio);
-	if ($('[data-vista="ferramentas"]').hidden) return;
-	const ocupado = lista.some((f) => f.aCorrer || f.naFila);
-	relogio = setTimeout(() => !document.hidden && carregar(), ocupado ? 1500 : 20000);
 }
 
 export function abrir(c) {
@@ -211,10 +203,13 @@ export function abrir(c) {
 		});
 		$('#fecharRel').addEventListener('click', () => $('#dlgRelatorio').close());
 	}
+	// sem relógio: o servidor avisa quando uma ferramenta entra na fila, começa ou acaba
+	largar?.();
+	largar = ctx.aoAviso((a) => ['ferramentas', 'runs', 'visivel', 'religado'].includes(a.tipo) && carregar());
 	carregar();
 }
 
 export function pausar() {
-	clearTimeout(relogio);
-	relogio = null;
+	largar?.();
+	largar = null;
 }

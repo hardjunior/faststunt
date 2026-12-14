@@ -9,6 +9,18 @@ Arranca, para e acompanha o `docker compose` do projeto sem abrir o terminal.
   - se o motor estiver parado, tem um botão «Abrir o Docker Desktop». A página
     acompanha até o motor responder;
   - mostra também as ligações configuradas (site, phpMyAdmin, Mailpit...).
+- **Acompanhar ao vivo** (interruptor, desligado por omissão):
+  - desligado, a página não corre nada em repouso. Atualiza quando a abres, quando
+    voltas a ela e depois de cada ação feita aqui. Enquanto o Docker Desktop abre ou
+    um contentor está «a arrancar», volta a ver de 5 em 5 s, no máximo 3 minutos;
+  - ligado, abre um único `docker events` (só lê eventos dos contentores desta pasta)
+    e a página atualiza no momento em que um contentor arranca, pára ou muda de saúde;
+  - com ele ligado, a página mostra o que está a gastar: memória do processo
+    `docker events` (medida a cada 30 s), memória e CPU do painel (a cada 10 s),
+    eventos recebidos e tempo ligado, com linhas dos últimos 10 minutos;
+  - desliga-se sozinho 15 minutos depois de fechares o painel (ou de nenhuma página
+    estar aberta), quando o Docker pára e quando o painel fecha. Ao desligar, mostra
+    o resumo: quanto tempo esteve ligado, eventos e memória máxima.
 - **Serviços**: um por linha, com estado, saúde (healthcheck) e portas. As portas web
   abrem no browser. Cada serviço tem:
   - Arrancar ou Parar;

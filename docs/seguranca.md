@@ -27,6 +27,12 @@
     a ligar-se sozinha quando o painel reinicia.
   - Quem consegue ler a pasta `dados` consegue usar o painel. Para invalidar o
     código, corre `faststunt ui --novo-codigo`.
+- **Avisos** (`GET /api/eventos`): a mesma proteção da API (código no cabeçalho;
+  a página lê o canal com `fetch`, não com `EventSource`, para o código nunca ir no
+  endereço). Cada aviso diz só o que mudou (`{ "tipo": "git" }`); os dados vêm pelas
+  rotas de sempre.
+- `faststunt ui --parar` pede primeiro ao painel para sair (`POST /api/desligar`),
+  para ele fechar o `docker events` se o acompanhamento ao vivo estiver ligado.
 - `~/.faststunt/ultimo.json` guarda só o caminho do último `faststunt.config.json`
   usado, para o comando funcionar fora da pasta do projeto. Não tem códigos nem
   configuração. `FASTSTUNT_NAO_LEMBRAR=1` desliga isto.

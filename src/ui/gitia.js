@@ -347,7 +347,7 @@ async function proporCommits() {
 }
 
 let ligado = false;
-let relogio = null;
+let largar = null; // desliga dos avisos ao sair da página
 export function abrir(c) {
 	ctx = c;
 	if (!ligado) {
@@ -372,12 +372,13 @@ export function abrir(c) {
 			}),
 		);
 	}
+	// sem relógio: recarrega quando o git ou as conversas de IA mudam (avisos do servidor)
+	largar?.();
+	largar = ctx.aoAviso((a) => ['git', 'ia', 'visivel', 'religado'].includes(a.tipo) && carregar());
 	carregar();
-	clearInterval(relogio);
-	relogio = setInterval(() => !document.hidden && carregar(), 15000); // acompanha as conversas ativas
 }
 
 export function pausar() {
-	clearInterval(relogio);
-	relogio = null;
+	largar?.();
+	largar = null;
 }

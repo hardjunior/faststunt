@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.7.2 — 2026-12-14
+
+- **Painel sem relógios.** As páginas deixaram de perguntar de 20 em 20 s (Início),
+  15 s (Git), 10 s e 2 s (Docker) e 20 s e 1,5 s (Ferramentas). Ficam ligadas a
+  `/api/eventos` (Server-Sent Events) e o servidor avisa quando algo muda:
+  - git e conversas de IA, histórico e configuração: `fs.watch`, sem lançar programas;
+  - ferramentas, Docker e agendamento: avisam quando começam ou acabam;
+  - os vigias só existem com uma página aberta; escondida mais de 1 min, a página
+    desliga-se e recarrega ao voltar.
+- **Agendador do Windows numa só consulta**, sem bloquear o servidor, guardada até
+  se aplicar ou correr uma tarefa ou uma execução acabar. Antes eram várias consultas
+  síncronas a cada atualização, que paravam o painel até ~3 s.
+- **Docker**: `docker version` guardado 60 s e a lista de serviços guardada enquanto
+  o compose e o `.env` não mudam; o `compose ps` continua sempre fresco.
+- **Acompanhar ao vivo** (página Docker, desligado por omissão): um só
+  `docker events` que atualiza a página no momento em que um contentor muda. Mostra
+  o que gasta (memória do processo, memória e CPU do painel, eventos, tempo ligado)
+  e desliga-se sozinho (15 min sem páginas, Docker parado, painel fechado).
+- `faststunt ui --parar` pede ao painel para sair antes de o terminar, para fechar o
+  `docker events`.
+- A pasta dos hooks do git é lida uma vez (antes, um `git rev-parse` a cada atualização).
+- Medido no projeto GTFS, 2 min por página, com outra página antiga do painel
+  aberta ao mesmo tempo (conta para os dois lados):
+
+  | Página | Programas lançados (0.7.1 → 0.7.2) | Tempo com o painel parado |
+  |---|---|---|
+  | Início | 24,5/min → 7,2/min | 2,8 s → 1,1 s |
+  | Docker | 74/min → 4,5/min | 5,6 s → 0,6 s |
+  | Git | 79/min → 8,5/min | 8,8 s → 1,3 s |
+
+  Consultas ao Agendador: 149 em 6 min → 1 em 8 min. O `docker events` ligado
+  ocupou 22–25 MB.
+
 ## 0.7.1 — 2026-12-14
 
 - **Corrigido:** no Windows piscava uma janela de comandos a cada atualização do

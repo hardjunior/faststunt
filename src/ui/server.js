@@ -19,6 +19,9 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, saveConfig, validateConfig, deepMerge, DEFAULTS } from '../config.js';
 import { lastRuns } from '../runs.js';
+import { avisar } from '../avisos.js';
+import { criarCanal } from './eventos.js';
+import { esquecerLista } from '../schedule/windows.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const BIN = path.resolve(here, '../../bin/faststunt.js');
@@ -121,8 +124,7 @@ async function estado(ctx) {
 	let hooksEstado = [];
 	let grafo = null;
 	try {
-		tarefas = process.platform === 'win32' ? sched.estadoTarefas(ctx) : sched.planear(ctx);
-		externas = sched.tarefasExternas(ctx);
+		[tarefas, externas] = await Promise.all([process.platform === 'win32' ? sched.estadoTarefas(ctx) : sched.planear(ctx), sched.tarefasExternas(ctx)]);
 	} catch (e) {
 		tarefas = [{ erro: e.message }];
 	}
@@ -161,7 +163,7 @@ async function estado(ctx) {
 		backup: backupEstado,
 		destinos: infoDestinos(ctx),
 		runs: lastRuns(ctx.dados, 80),
-		servidor: { pid: process.pid, desde: INICIO },
+		servidor: { pid: process.pid, desde: INICIO, memoria: process.memoryUsage().rss, cpuMs: Math.round((process.cpuUsage().user + process.cpuUsage().system) / 1000) },
 	};
 }
 
@@ -211,10 +213,17 @@ export async function startUi(ctx0, { porta, abrir = true, fundo = false, parar 
 	const say = silencioso ? () => {} : console.log;
 	const st = lerUi(ctx);
 	const port = porta || st?.porta || ctx.cfg.ui.porta || 4777;
-	const vivo = st && (await ping(st.porta, st.token));
+	const vivo = st && (await ping(st.porta, st.token, 4000)); // folga: uma versão antiga pode estar presa uns segundos
 
 	if (parar || (vivo && novoCodigo)) {
 		if (vivo) {
+			// primeiro pede para sair (fecha o "docker events", se estiver ligado); se não sair, termina-o
+			try {
+				await fetch(`http://127.0.0.1:${st.porta}/api/desligar`, { method: 'POST', headers: { 'X-Faststunt-Token': st.token, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(2000) });
+			} catch {
+				/* versão antiga ou sem resposta: segue para o kill */
+			}
+			for (let i = 0; i < 10 && (await ping(st.porta, st.token, 300)); i++) await new Promise((r) => setTimeout(r, 200));
 			try {
 				process.kill(vivo.pid);
 			} catch {
@@ -257,6 +266,27 @@ async function servir(ctx0, { port, token, abrir, say }) {
 	const reload = () => (ctx = loadConfig(ctx.file));
 	const tokenBuf = Buffer.from(token);
 	const hostsOk = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+
+	// avisos às páginas: só corre alguma coisa enquanto houver uma página ligada
+	const vivo = await import('../docker/aoVivo.js');
+	const { fontesPorOmissao } = await import('../ia/sessoes.js');
+	const canal = criarCanal({
+		obterCtx: () => ctx,
+		pastasIa: (c) => {
+			const ia = c.cfg.ia || {};
+			if (ia.ativo === false) return [];
+			return (Array.isArray(ia.fontes) && ia.fontes.length ? ia.fontes : fontesPorOmissao()).map((f) => (typeof f === 'string' ? f : f?.pasta)).filter(Boolean);
+		},
+		semPaginas: () => vivo.semPaginas(),
+		comPaginas: () => vivo.comPaginas(),
+		// uma execução acabou: a lista do Agendador (última execução, resultado) já não está certa
+		antesDeEnviar: (tipo) => tipo === 'runs' && esquecerLista(),
+	});
+	const desligarTudo = () => {
+		vivo.desligar('o painel fechou');
+		canal.fechar();
+	};
+	process.once('exit', desligarTudo);
 
 	const send = (res, status, body, type = 'application/json; charset=utf-8') => {
 		res.writeHead(status, {
@@ -315,6 +345,14 @@ async function servir(ctx0, { port, token, abrir, say }) {
 
 			const rota = `${req.method} ${url.pathname}`;
 			switch (rota) {
+				case 'GET /api/eventos':
+					return canal.ligar(req, res);
+				case 'POST /api/desligar':
+					// "faststunt ui --parar": fecha o que lançou (o "docker events") antes de sair
+					send(res, 200, { ok: true });
+					desligarTudo();
+					setTimeout(() => process.exit(0), 100);
+					return;
 				case 'GET /api/ping':
 					return send(res, 200, { ok: true, projeto: ctx.cfg.projeto, pid: process.pid, desde: INICIO });
 				case 'GET /api/estado':
@@ -348,7 +386,9 @@ async function servir(ctx0, { port, token, abrir, say }) {
 				case 'POST /api/agendar': {
 					reload();
 					const sched = await import('../schedule/windows.js');
-					return send(res, 200, { resultado: sched.aplicar(ctx) });
+					const resultado = sched.aplicar(ctx);
+					avisar('tarefas');
+					return send(res, 200, { resultado });
 				}
 				case 'POST /api/acao': {
 					const { acao } = await lerCorpo(req);
@@ -380,6 +420,7 @@ async function servir(ctx0, { port, token, abrir, say }) {
 				}
 				case 'GET /api/git': {
 					// estado do git + conversas de IA que mexeram em cada ficheiro (só leitura, só metadados)
+					canal.leituraGit();
 					return send(res, 200, await gitCruzado());
 				}
 				case 'GET /api/ferramentas': {
@@ -425,7 +466,18 @@ async function servir(ctx0, { port, token, abrir, say }) {
 				case 'GET /api/docker': {
 					reload();
 					const d = await import('../docker/compose.js');
-					return send(res, 200, await d.estado(ctx));
+					return send(res, 200, await d.estado(ctx, { fresco: url.searchParams.get('fresco') === '1' }));
+				}
+				case 'POST /api/docker/vivo': {
+					// acompanhar ao vivo: liga/desliga o único "docker events"
+					reload();
+					const { ligar } = await lerCorpo(req);
+					const d = await import('../docker/compose.js');
+					try {
+						return send(res, 200, ligar === true ? d.ligarVivo(ctx) : d.desligarVivo());
+					} catch (e) {
+						return send(res, 400, { erro: e.message });
+					}
 				}
 				case 'GET /api/docker/pasta': {
 					// verifica uma pasta enquanto se escreve na configuração (não grava nada)
@@ -468,6 +520,7 @@ async function servir(ctx0, { port, token, abrir, say }) {
 				}
 				case 'GET /api/git/commits': {
 					// plano de commits: só propõe; o painel nunca corre git add/commit
+					canal.leituraGit();
 					const d = await gitCruzado();
 					if (d.semRepo) return send(res, 200, d);
 					const { planoCommits, dependenciasDoGrafo } = await import('../ia/commits.js');

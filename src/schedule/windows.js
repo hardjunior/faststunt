@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const TAREFAS = {
@@ -126,20 +126,53 @@ export function aplicar(ctx) {
 			res.push({ tarefa: p.tarefa, acao: 'criar', ok: false, erro: e.message });
 		}
 	}
+	esquecerLista();
 	return res;
 }
 
 export function removerTodas(ctx) {
-	return planear(ctx).map((p) => ({ tarefa: p.tarefa, ok: schtasks(['/Delete', '/TN', p.tarefa, '/F']).ok }));
+	const r = planear(ctx).map((p) => ({ tarefa: p.tarefa, ok: schtasks(['/Delete', '/TN', p.tarefa, '/F']).ok }));
+	esquecerLista();
+	return r;
 }
 
-/** Estado no Windows: existe? próxima execução? */
-export function estadoTarefas(ctx) {
+// ------------------------------------------------------------------ lista do Agendador (uma só consulta)
+// "schtasks /Query /V" traz todas as tarefas de uma vez (~3 s): corre sem bloquear o
+// servidor, e o resultado fica guardado até se aplicar ou correr uma tarefa, até uma
+// execução acabar (o canal de avisos chama esquecerLista) ou, no máximo, 10 minutos.
+const LISTA_MAX_MS = 10 * 60 * 1000;
+let lista = { t: 0, promessa: null, linhas: null };
+
+export function esquecerLista() {
+	lista = { t: 0, promessa: null, linhas: null };
+}
+
+/** Todas as linhas do Agendador, já separadas em colunas (Windows; noutros sistemas, []). */
+export function listaTarefas() {
+	if (process.platform !== 'win32') return Promise.resolve([]);
+	if (lista.linhas && Date.now() - lista.t < LISTA_MAX_MS) return Promise.resolve(lista.linhas);
+	if (lista.promessa) return lista.promessa;
+	const promessa = new Promise((resolve) => {
+		execFile('schtasks', ['/Query', '/FO', 'CSV', '/V', '/NH'], { encoding: 'latin1', windowsHide: true, maxBuffer: 64 << 20, timeout: 20000 }, (_e, out) => {
+			const linhas = String(out || '')
+				.split(/\r?\n/)
+				.filter((l) => l.startsWith('"'))
+				.map(linhaCsv);
+			if (lista.promessa === promessa) lista = { t: Date.now(), promessa: null, linhas };
+			resolve(linhas);
+		});
+	});
+	lista.promessa = promessa;
+	return promessa;
+}
+
+/** Estado no Windows: existe? próxima execução? (colunas do /V: 1 nome, 2 próxima, 3 estado, 5 última, 6 resultado) */
+export async function estadoTarefas(ctx) {
+	const linhas = await listaTarefas();
 	return planear(ctx).map((p) => {
-		const r = schtasks(['/Query', '/TN', p.tarefa, '/FO', 'CSV', '/NH']);
-		if (!r.ok) return { ...p, instalada: false };
-		const cols = (r.saida.split(/\r?\n/)[0].match(/"([^"]*)"/g) || []).map((s) => s.slice(1, -1));
-		return { ...p, instalada: true, proxima: cols[1] || null, estadoWindows: cols[2] || null };
+		const c = linhas.find((l) => (l[1] || '').replace(/^\\/, '').toLowerCase() === p.tarefa.toLowerCase());
+		if (!c) return { ...p, instalada: false };
+		return { ...p, instalada: true, proxima: c[2] || null, estadoWindows: c[3] || null };
 	});
 }
 
@@ -161,31 +194,25 @@ function linhaCsv(l) {
 	return out;
 }
 
-let cacheExternas = { t: 0, raiz: null, v: [] };
-
 /**
  * Tarefas do Windows criadas fora do faststunt que correm algo da pasta do
  * projeto (ex.: um "Backup" antigo que chama o BACKUP.bat) — para a página
  * mostrar tudo o que está agendado e evitar duplicados.
  */
-export function tarefasExternas(ctx) {
+export async function tarefasExternas(ctx) {
 	if (process.platform !== 'win32') return [];
-	if (cacheExternas.raiz === ctx.raiz && Date.now() - cacheExternas.t < 60000) return cacheExternas.v;
-	const r = spawnSync('schtasks', ['/Query', '/FO', 'CSV', '/V', '/NH'], { encoding: 'latin1', windowsHide: true, maxBuffer: 64 << 20, timeout: 20000 });
 	const raiz = ctx.raiz.toLowerCase();
 	const vistas = new Map();
-	for (const l of String(r.stdout || '').split(/\r?\n/)) {
-		if (!l.startsWith('"')) continue;
-		const c = linhaCsv(l);
+	for (const c of await listaTarefas()) {
 		const nome = c[1] || '';
 		const acao = c[8] || '';
 		if (!nome || nome.toLowerCase().startsWith('\\faststunt\\') || !acao.toLowerCase().includes(raiz)) continue;
 		if (!vistas.has(nome)) vistas.set(nome, { tarefa: nome.replace(/^\\/, ''), proxima: c[2] || null, estadoWindows: c[3] || null, ultima: c[5] || null, resultado: c[6] || null, acao });
 	}
-	cacheExternas = { t: Date.now(), raiz: ctx.raiz, v: [...vistas.values()] };
-	return cacheExternas.v;
+	return [...vistas.values()];
 }
 
 export function correrAgora(ctx, chave) {
+	esquecerLista();
 	return schtasks(['/Run', '/TN', nomeTarefa(ctx, chave)]);
 }

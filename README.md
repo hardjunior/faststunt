@@ -161,6 +161,14 @@ Antes de ler ficheiros PHP inteiros, usa o faststunt (saída curta, --json dispo
   quando o PC ligar se falharam a hora marcada, também com bateria, sem janela e
   uma de cada vez.
 - **Página** (`faststunt ui`): ver [docs/seguranca.md](docs/seguranca.md).
+  - **Sem relógios**: a página não pergunta de tantos em tantos segundos. Fica ligada
+    a `/api/eventos` (Server-Sent Events) e o servidor avisa quando algo muda. Em
+    repouso não corre nada: o git, o histórico e a configuração chegam pelo próprio
+    sistema de ficheiros (`fs.watch`), as ferramentas, o Docker e o agendamento
+    avisam quando acabam. Os vigias só existem com uma página aberta; escondida mais
+    de 1 minuto, a página desliga-se e recarrega ao voltar.
+  - A lista do Agendador do Windows é uma só consulta, sem bloquear o servidor, e
+    fica guardada até se aplicar ou correr uma tarefa, ou até uma execução acabar.
 
 ## Documentação
 

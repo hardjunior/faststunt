@@ -12,6 +12,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startRun, lastRuns } from '../runs.js';
+import { avisar } from '../avisos.js';
 
 const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../bin/faststunt.js');
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -269,6 +270,7 @@ export async function correrUma(ctx, id, valores = {}, { eco = false } = {}) {
 			return resolve(run.end('erro', { ferramenta: id, nome: f.nome, codigo: null, resumo: e.message }));
 		}
 		aCorrer.set(id, { runId: run.id, inicio, filho });
+		avisar('ferramentas');
 		const tempo = setTimeout(() => {
 			run.log(`\nTempo máximo (${f.tempoMax} s) esgotado: a parar.`);
 			filho.kill();
@@ -281,6 +283,7 @@ export async function correrUma(ctx, id, valores = {}, { eco = false } = {}) {
 			clearTimeout(tempo);
 			if (resto) linha(resto);
 			aCorrer.delete(id);
+			avisar('ferramentas');
 			if (erro) {
 				const nao = erro.code === 'ENOENT';
 				const msg = nao ? `Comando não encontrado: "${f.comando[0]}". Está instalado e no PATH?` : erro.message;
@@ -308,6 +311,7 @@ export async function lancar(ctx, pedidos) {
 	const novos = pedidos.filter((p) => !aCorrer.has(p.id) && !fila.some((x) => x.id === p.id));
 	const vazia = !fila.length;
 	fila.push(...novos);
+	if (novos.length) avisar('ferramentas');
 	if (vazia) {
 		(async () => {
 			while (fila.length) {
@@ -322,6 +326,7 @@ export async function lancar(ctx, pedidos) {
 
 export function parar(id) {
 	fila = fila.filter((x) => x.id !== id);
+	avisar('ferramentas');
 	const a = aCorrer.get(id);
 	if (!a) return false;
 	a.filho.kill();

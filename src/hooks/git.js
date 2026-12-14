@@ -13,15 +13,20 @@ export const HOOKS = ['post-commit', 'post-merge', 'post-checkout', 'post-rewrit
 const INI = '# >>> faststunt (gerido por "faststunt hooks"; não editar entre as marcas)';
 const FIM = '# <<< faststunt';
 
+// a pasta dos hooks não muda enquanto o painel corre: um "git rev-parse" por repositório
+const pastas = new Map();
+
 function hooksDir(ctx) {
 	const repo = ctx.abs(ctx.cfg.codigo.repo || '.');
+	if (pastas.has(repo)) return pastas.get(repo);
 	let dir;
 	try {
 		dir = execFileSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd: repo, encoding: 'utf-8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 	} catch {
 		throw new Error(`${repo} não é um repositório git (codigo.repo no config)`);
 	}
-	return path.resolve(repo, dir);
+	pastas.set(repo, path.resolve(repo, dir));
+	return pastas.get(repo);
 }
 
 const fwd = (p) => p.replace(/\\/g, '/');

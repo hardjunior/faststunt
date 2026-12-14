@@ -6,8 +6,9 @@ const $ = (s, r = document) => r.querySelector(s);
 
 let ctx = null;
 let dados = null;
-let relogio = null;
+let relogio = null; // só em transições (Docker Desktop a abrir, contentor a arrancar), nunca em repouso
 let ligado = false;
+let largar = null; // desliga dos avisos ao sair da página
 let consolaServico = '';
 let consolaTexto = '';
 let verPasta = null; // resultado da última verificação da pasta escrita
@@ -323,30 +324,141 @@ function ligacoes() {
 	);
 }
 
+// ------------------------------------------------------------------ ao vivo + gasto
+const MB = (n) => (n == null ? '—' : ctx.fmtBytes(n));
+const duracao = (ms) => {
+	const m = Math.round(ms / 60000);
+	return m < 1 ? 'menos de 1 min' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+};
+
+/** Linha pequena (uma série): pontos com dica ao passar o rato. */
+function linha(amostras, campo, fmt) {
+	const ns = 'http://www.w3.org/2000/svg';
+	const pts = amostras.filter((a) => a[campo] != null);
+	const svg = document.createElementNS(ns, 'svg');
+	svg.setAttribute('viewBox', '0 0 120 32');
+	svg.setAttribute('class', 'dk-linha-svg');
+	svg.setAttribute('role', 'img');
+	if (pts.length < 2) {
+		svg.setAttribute('aria-label', 'Ainda sem amostras suficientes');
+		return svg;
+	}
+	const vs = pts.map((a) => a[campo]);
+	const min = Math.min(...vs);
+	const max = Math.max(...vs);
+	const t0 = pts[0].t;
+	const t1 = pts[pts.length - 1].t;
+	const x = (t) => 2 + ((t - t0) / Math.max(1, t1 - t0)) * 116;
+	const y = (v) => 28 - ((v - min) / Math.max(1, max - min)) * 24;
+	svg.setAttribute('aria-label', `De ${fmt(min)} a ${fmt(max)} nos últimos ${duracao(t1 - t0)}`);
+	const path = document.createElementNS(ns, 'path');
+	path.setAttribute('d', pts.map((a, i) => `${i ? 'L' : 'M'}${x(a.t).toFixed(1)},${y(a[campo]).toFixed(1)}`).join(''));
+	svg.append(path);
+	for (const a of pts) {
+		const c = document.createElementNS(ns, 'circle');
+		c.setAttribute('cx', x(a.t).toFixed(1));
+		c.setAttribute('cy', y(a[campo]).toFixed(1));
+		c.setAttribute('r', '4');
+		const tt = document.createElementNS(ns, 'title');
+		tt.textContent = `${new Date(a.t).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} · ${fmt(a[campo])}`;
+		c.append(tt);
+		svg.append(c);
+	}
+	return svg;
+}
+
+function vivoCartao() {
+	const { el, icone } = ctx;
+	const v = dados?.vivo || { ligado: false };
+	const box = $('#dk-vivo');
+	const pode = dados?.motor?.ok && dados?.pasta?.ok;
+	const interruptor = el(
+		'label',
+		{ class: 'dk-interruptor' },
+		el('input', { type: 'checkbox', 'aria-label': 'Acompanhar o Docker ao vivo', checked: v.ligado, disabled: !pode && !v.ligado, onchange: (e) => mudarVivo(e.target.checked) }),
+		el('span', {}, v.ligado ? 'Ligado' : 'Desligado'),
+	);
+	const filhos = [
+		el('div', { class: 'cartao-cab' }, el('h2', {}, 'Acompanhar ao vivo'), interruptor),
+		el(
+			'p',
+			{ class: 'sub' },
+			v.ligado
+				? 'A página atualiza no momento em que um contentor arranca, pára ou muda de saúde. Desliga quando acabares; se te esqueceres, desliga-se sozinho 15 minutos depois de fechares o painel.'
+				: 'Mantém um processo aberto ("docker events"). Liga quando estiveres a acompanhar contentores, desliga quando acabares. Desligado, a página atualiza quando a abres, quando voltas a ela e depois de cada ação feita aqui.',
+		),
+	];
+	if (v.ligado) {
+		const u = v.amostras.at(-1) || {};
+		const tile = (titulo, valor, extra) => el('div', { class: 'dk-gasto' }, el('small', {}, titulo), el('strong', {}, valor), extra || null);
+		filhos.push(
+			el('div', { class: 'dk-gastos' },
+				tile('Processo docker events', MB(v.memDocker), linha(v.amostras, 'docker', MB)),
+				tile('Painel do faststunt', MB(u.painel), linha(v.amostras, 'painel', MB)),
+				tile('CPU do painel', u.cpu == null ? '—' : `${String(u.cpu).replace('.', ',')} %`, linha(v.amostras, 'cpu', (n) => `${String(n).replace('.', ',')} %`)),
+				tile('Eventos recebidos', String(v.eventos), el('small', { class: 'sub' }, `ligado há ${duracao(Date.now() - new Date(v.desde).getTime())}`)),
+			),
+			el('p', { class: 'sub' }, icone('info'), ' A memória do docker events é medida a cada 30 s; a do painel e o CPU a cada 10 s. As linhas mostram os últimos 10 minutos.'),
+		);
+	} else if (v.resumo) {
+		const r = v.resumo;
+		filhos.push(el('p', { class: 'sub' }, icone('historico'), ` Da última vez esteve ligado ${duracao(r.duracaoMs)}, chegou a ${MB(r.memDockerMax)} e recebeu ${r.eventos} evento${r.eventos === 1 ? '' : 's'} (${r.motivo}).`));
+	}
+	box.replaceChildren(filhos);
+}
+
+async function mudarVivo(ligar) {
+	try {
+		const v = await ctx.api('POST', 'dockerVivo', { ligar });
+		dados.vivo = v;
+		vivoCartao();
+		if (!ligar && v.resumo) ctx.toast(`Acompanhamento desligado: ${duracao(v.resumo.duracaoMs)}, ${v.resumo.eventos} eventos, até ${MB(v.resumo.memDockerMax)}.`, 'info', 6000);
+	} catch (e) {
+		ctx.toast(e.message, 'erro');
+		vivoCartao();
+	}
+}
+
 function desenhar() {
 	motor();
 	ligacoes();
+	vivoCartao();
 	servicos();
 	comandos();
 	consola();
 	config();
 }
 
-async function carregar() {
+let aCarregar = false;
+async function carregar(fresco = false) {
+	if (aCarregar) return;
+	aCarregar = true;
 	try {
-		dados = await ctx.api('GET', 'docker');
+		dados = await ctx.api('GET', 'docker', undefined, fresco ? { fresco: 1 } : undefined);
 		desenhar();
 	} catch (e) {
 		ctx.toast(`Não consegui ler o estado do Docker: ${e.message}`, 'erro');
+	} finally {
+		aCarregar = false;
 	}
-	agendar();
+	transicao();
 }
 
-function agendar() {
+/**
+ * Sem relógio em repouso. Só enquanto algo está a mudar e ninguém avisa (o Docker
+ * Desktop a abrir, um contentor em "a arrancar" com o acompanhamento desligado)
+ * volta a perguntar de 5 em 5 s, e no máximo durante 3 minutos.
+ */
+let transicaoAte = 0;
+function transicao() {
 	clearTimeout(relogio);
+	relogio = null;
 	if ($('[data-vista="docker"]').hidden) return;
-	const depressa = (dados?.emCurso || []).length || Date.now() < esperaDesktop || dados?.servicos?.some((s) => s.saude === 'starting' || s.estado === 'restarting');
-	relogio = setTimeout(() => !document.hidden && carregar(), depressa ? 2000 : 10000);
+	const aMudar = Date.now() < esperaDesktop || (!dados?.vivo?.ligado && dados?.servicos?.some((s) => s.saude === 'starting' || s.estado === 'restarting'));
+	if (!aMudar) return void (transicaoAte = 0);
+	transicaoAte ||= Date.now() + 180000;
+	if (Date.now() > transicaoAte) return;
+	relogio = setTimeout(() => !document.hidden && carregar(Date.now() < esperaDesktop), 5000);
 }
 
 export function abrir(c) {
@@ -355,10 +467,22 @@ export function abrir(c) {
 		ligado = true;
 		document.querySelectorAll('#dk-acoes [data-dk]').forEach((b) => b.addEventListener('click', () => acao(b.dataset.dk)));
 	}
-	carregar();
+	largar?.();
+	largar = ctx.aoAviso((a) => {
+		if (a.tipo === 'docker-vivo') {
+			if (!dados) return;
+			dados.vivo = a.dados;
+			return vivoCartao();
+		}
+		if (a.tipo === 'docker') return carregar();
+		if (a.tipo === 'visivel' || a.tipo === 'religado') return carregar(true);
+	});
+	carregar(true);
 }
 
 export function pausar() {
+	largar?.();
+	largar = null;
 	clearTimeout(relogio);
 	relogio = null;
 }
