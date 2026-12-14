@@ -88,8 +88,9 @@ faststunt docker desktop                           abre o Docker Desktop e esper
 `faststunt docker estado` termina com 0 se o motor estiver a correr e a pasta tiver o
 compose, e com 1 se não. As ações terminam com o código do `docker compose`.
 
-Num script de arranque (por exemplo um `.bat`), `faststunt docker arrancar` substitui
-o `cd docker && docker compose up -d`.
+`faststunt docker arrancar` sem serviço abre o Docker Desktop, se o motor estiver
+parado (espera até 2 min), e depois faz `compose up -d`. Num script de arranque (por
+exemplo um `.bat`) substitui o `cd docker && docker compose up -d`.
 
 ## Segurança
 

@@ -17,7 +17,7 @@ function hooksDir(ctx) {
 	const repo = ctx.abs(ctx.cfg.codigo.repo || '.');
 	let dir;
 	try {
-		dir = execFileSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd: repo, encoding: 'utf-8' }).trim();
+		dir = execFileSync('git', ['rev-parse', '--git-path', 'hooks'], { cwd: repo, encoding: 'utf-8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 	} catch {
 		throw new Error(`${repo} não é um repositório git (codigo.repo no config)`);
 	}

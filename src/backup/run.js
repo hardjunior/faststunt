@@ -152,7 +152,7 @@ function gitEspelho(ctx, ge, log, simular) {
 	} else {
 		correr('rsync', ['-a', '--delete', ...xd.flatMap((x) => ['--exclude', x]), origem + '/', destino + '/'], {}, log);
 	}
-	const st = spawnSync('git', ['status', '--porcelain'], { cwd: destino, encoding: 'utf-8' });
+	const st = spawnSync('git', ['status', '--porcelain'], { cwd: destino, encoding: 'utf-8', windowsHide: true });
 	if (!st.stdout.trim()) {
 		log('[OK] espelho git sem alterações');
 		return;
@@ -161,7 +161,7 @@ function gitEspelho(ctx, ge, log, simular) {
 	const msg = `backup ${stamp()}`;
 	if (correr('git', ['-c', 'user.name=backup', '-c', 'user.email=backup@local', 'commit', '-q', '-m', msg], { cwd: destino }, log) === 0) {
 		log(`[OK] espelho git: ${msg}`);
-		const remotes = spawnSync('git', ['remote'], { cwd: destino, encoding: 'utf-8' }).stdout.trim();
+		const remotes = spawnSync('git', ['remote'], { cwd: destino, encoding: 'utf-8', windowsHide: true }).stdout.trim();
 		if (remotes) log(correr('git', ['push', '-q'], { cwd: destino }, log) === 0 ? '[OK] push concluído' : '[AVISO] git push falhou');
 	}
 }

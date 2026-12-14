@@ -196,7 +196,7 @@ const enderecoDe = (porta, token) => `http://127.0.0.1:${porta}/#t=${token}`;
 
 function abrirBrowser(url) {
 	if (process.platform === 'win32') spawn('cmd', ['/c', 'start', '""', url.replace(/&/g, '^&')], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-	else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+	else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
 /**

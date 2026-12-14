@@ -325,9 +325,11 @@ export async function terminal(ctx, servico) {
 	// "& | < > ^ %" são do cmd): uma pasta com estes caracteres não segue para lá
 	if (/[;&|<>^%"!]/.test(pasta)) throw new Error('A pasta do Docker tem caracteres que o terminal não aceita (; & | < > ^ % " !). Muda a pasta para abrir o terminal daqui.');
 	const wt = await new Promise((r) => execFile('where', ['wt.exe'], { windowsHide: true }, (e) => r(!e)));
+	// janela visível de propósito: o terminal que a pessoa pediu
 	if (wt) spawn('wt.exe', ['-w', 'new', '--title', `${servico} · faststunt`, '-d', pasta, 'docker', ...t.args], { detached: true, stdio: 'ignore' }).unref();
 	else {
 		// sem Windows Terminal: "start" do cmd abre a consola clássica (serviço, shell e pasta já validados)
+		// janela visível de propósito
 		spawn('cmd.exe', ['/c', `start "${servico}" /D "${pasta}" docker ${t.args.join(' ')}`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
 	}
 	return { aberto: true, comando: t.texto };
@@ -338,7 +340,7 @@ export async function abrirDesktop(ctx, { esperar = 0 } = {}) {
 	const d = caminhoDesktop(ctx);
 	if (!d) throw new Error('Não sei onde está o Docker Desktop neste sistema: indica-o em "docker.desktop" no ficheiro de configuração.');
 	if (!d.existe) throw new Error(`Não encontrei o Docker Desktop em ${d.caminho}. Se está noutro sítio, indica-o em "docker.desktop" no ficheiro de configuração.`);
-	spawn(d.caminho, [], { detached: true, stdio: 'ignore' }).unref();
+	spawn(d.caminho, [], { detached: true, stdio: 'ignore' }).unref(); // janela visível de propósito: o Docker Desktop
 	for (let t = 0; t < esperar; t += 3) {
 		await new Promise((r) => setTimeout(r, 3000));
 		if ((await motor()).ok) return { aberto: true, pronto: true };

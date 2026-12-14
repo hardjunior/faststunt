@@ -66,6 +66,7 @@ Hooks do git
 Docker (o docker compose da pasta "docker.pasta")
   docker [estado]               motor, serviços, estado e portas
   docker arrancar|parar|reiniciar|reconstruir [serviço]
+                                (arrancar sem serviço abre o Docker Desktop se for preciso)
   docker registo <serviço> [--linhas 200]
   docker desktop                abre o Docker Desktop e espera que responda
 
@@ -266,6 +267,8 @@ export async function main(argv) {
 				console.log(r.pronto ? 'Docker Desktop pronto.' : 'O Docker Desktop foi aberto mas ainda não responde.');
 				return r.pronto ? 0 : 1;
 			}
+			// "docker arrancar" sem serviço: abre o Docker Desktop se o motor estiver parado e arranca tudo
+			if (sub === 'arrancar' && !pos[1]) return (await d.arrancarTudo(ctx)) ? 0 : 1;
 			if (!d.ACOES[sub]) throw new Error(`docker: subcomando desconhecido "${sub}" (estado, arrancar, parar, reiniciar, reconstruir, registo, desktop)`);
 			const { fim } = await d.acao(ctx, sub, pos[1], { eco: true });
 			const r = await fim;

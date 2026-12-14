@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1 — 2026-12-14
+
+- **Corrigido:** no Windows piscava uma janela de comandos a cada atualização do
+  painel (de 20 em 20 s). O pedido ao git da pasta dos hooks não escondia a consola.
+  Também escondidas as chamadas ao git do espelho do backup.
+- Teste novo garante que todos os programas lançados levam `windowsHide`, exceto as
+  janelas pedidas de propósito (Terminal e Docker Desktop).
+- `faststunt docker arrancar` sem serviço abre o Docker Desktop, se o motor estiver
+  parado, e depois arranca os serviços.
+
 ## 0.7.0 — 2026-12-14
 
 - **Página Docker** e `faststunt docker`:
