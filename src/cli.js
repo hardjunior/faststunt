@@ -63,6 +63,12 @@ Backup e agendamento
 Hooks do git
   hooks instalar|remover|estado
 
+Docker (o docker compose da pasta "docker.pasta")
+  docker [estado]               motor, serviços, estado e portas
+  docker arrancar|parar|reiniciar|reconstruir [serviço]
+  docker registo <serviço> [--linhas 200]
+  docker desktop                abre o Docker Desktop e espera que responda
+
 Ferramentas (as do projeto, definidas em "ferramentas" no config)
   ferramentas                   lista as ferramentas e o último resultado de cada uma
   ferramenta <id> [--chave=valor]  corre uma ferramenta (o resultado vai para o histórico)
@@ -236,6 +242,34 @@ export async function main(argv) {
 			}
 			const { ambiente } = await import('./ferramentas/ambiente.js');
 			return ambiente(o);
+		}
+		case 'docker': {
+			const d = await import('./docker/compose.js');
+			const ctx = ctxFrom(fl);
+			const sub = pos[0] || 'estado';
+			if (sub === 'estado') {
+				const e = await d.estado(ctx);
+				const linhas = [`Motor: ${e.motor.ok ? `a correr (${e.motor.versao})` : e.motor.erro}`, `Pasta: ${e.pasta.pasta}${e.pasta.ok ? ` (${e.pasta.ficheiro})` : ` — ${e.pasta.erro}`}`];
+				if (e.erro) linhas.push(`[AVISO] ${e.erro}`);
+				for (const s of e.servicos) linhas.push(`  ${s.servico.padEnd(16)} ${(s.estado + (s.saude ? `, ${s.saude}` : '')).padEnd(22)} ${s.portas.map((p) => `${p.publicada}->${p.alvo}`).join(' ')}`);
+				emit(fl, e, linhas);
+				return e.motor.ok && e.pasta.ok ? 0 : 1;
+			}
+			if (sub === 'registo') {
+				if (!pos[1]) throw new Error('docker registo precisa do nome do serviço');
+				const r = await d.registo(ctx, pos[1], fl.linhas);
+				emit(fl, r, r.linhas);
+				return 0;
+			}
+			if (sub === 'desktop') {
+				const r = await d.abrirDesktop(ctx, { esperar: 120 });
+				console.log(r.pronto ? 'Docker Desktop pronto.' : 'O Docker Desktop foi aberto mas ainda não responde.');
+				return r.pronto ? 0 : 1;
+			}
+			if (!d.ACOES[sub]) throw new Error(`docker: subcomando desconhecido "${sub}" (estado, arrancar, parar, reiniciar, reconstruir, registo, desktop)`);
+			const { fim } = await d.acao(ctx, sub, pos[1], { eco: true });
+			const r = await fim;
+			return r.estado === 'ok' ? 0 : 1;
 		}
 		case 'ferramentas': {
 			const f = await import('./ferramentas/executar.js');

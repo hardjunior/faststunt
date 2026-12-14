@@ -25,6 +25,15 @@ const ROTAS = {
 	ferramentasParar: '/api/ferramentas/parar',
 	ferramentasRelatorio: '/api/ferramentas/relatorio',
 	ferramentasPrevia: '/api/ferramentas/previa',
+	docker: '/api/docker',
+	dockerPasta: '/api/docker/pasta',
+	dockerRegisto: '/api/docker/registo',
+	dockerAcao: '/api/docker/acao',
+	dockerComando: '/api/docker/comando',
+	dockerConsola: '/api/docker/consola',
+	dockerTerminal: '/api/docker/terminal',
+	dockerDesktop: '/api/docker/desktop',
+	dockerParar: '/api/docker/parar',
 };
 
 // ------------------------------------------------------------------ acesso
@@ -249,7 +258,11 @@ function mostrar(nome) {
 	if (nome === 'ferramentas') import('./ferramentas.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog }));
 	else if (ferCarregado) import('./ferramentas.js').then((m) => m.pausar());
 	if (nome === 'ferramentas') ferCarregado = true;
+	if (nome === 'docker') import('./docker.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog, obter, definir }));
+	else if (dkCarregado) import('./docker.js').then((m) => m.pausar());
+	if (nome === 'docker') dkCarregado = true;
 }
+let dkCarregado = false;
 let gitiaCarregado = false;
 let ferCarregado = false;
 
@@ -281,7 +294,7 @@ const SELO = { ok: 'ok', 'sem-alteracoes': 'ok', simulado: 'info', ocupado: 'avi
 const NOME_ESTADO = { ok: 'correu bem', 'sem-alteracoes': 'nada mudou', simulado: 'simulado', ocupado: 'já estava a correr', aviso: 'com pontos a ver', erro: 'falhou' };
 const NOME_TIPO = (t, r) =>
 	({ 'backup-rapido': 'Backup rápido', 'backup-completo': 'Backup completo', indexar: 'Indexação RAG' })[t] ||
-	(t.startsWith('hook-') ? `Hook ${t.slice(5)}` : t.startsWith('ferramenta-') ? r?.nome || t.slice(11) : t);
+	(t.startsWith('hook-') ? `Hook ${t.slice(5)}` : t.startsWith('ferramenta-') ? r?.nome || t.slice(11) : t.startsWith('docker-') ? `Docker · ${r?.nome || t.slice(7)}` : t);
 
 function proximosAgendados() {
 	const lista = [];

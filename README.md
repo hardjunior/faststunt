@@ -43,6 +43,13 @@ proteger esse projeto:
   - operações que alteram dados (migrate, criar tenants...) mostram o comando exato e
     pedem confirmação; começam em «só mostrar» (`--pretend`);
   - `faststunt ambiente` verifica containers e sites.
+- **Docker** (página e `faststunt docker`):
+  - motor, serviços do compose com estado, saúde e portas; abre o Docker Desktop se
+    estiver parado;
+  - arrancar, parar, reiniciar e reconstruir um serviço ou todos, registo de cada
+    serviço e um botão Terminal que abre uma janela já dentro do contentor;
+  - comandos rápidos do dia a dia e, se a ligares, uma consola para comandos soltos;
+  - `docker.arrancarNoInicio` põe o `faststunt start` a arrancar o Docker.
 
 Inspirado no [Graphify](https://github.com/Graphify-Labs/graphify): grafo por AST,
 perguntas `callers`/`callees`/`path`, relatório de hubs e hooks do git.
@@ -91,6 +98,9 @@ faststunt                            # abre o painel: saúde, mapa 3D, backups e
 | `backup [--modo rapido\|completo] [--simular] [--sem-sync] [--sem-preflight]` | backup |
 | `agendar [--aplicar\|--remover]` | tarefas no Agendador do Windows |
 | `hooks instalar\|remover\|estado` | hooks do git |
+| `docker [estado]` | motor, serviços do compose, estado e portas |
+| `docker arrancar\|parar\|reiniciar\|reconstruir [serviço]` | ação no compose, de um serviço ou de todos |
+| `docker registo <serviço>` / `docker desktop` | últimas linhas do registo / abre o Docker Desktop |
 
 Todos aceitam `--json` (saída para agentes) e `--config <ficheiro>`.
 Códigos de saída: **0** ok · **1** erro · **2** não encontrado · **3** sem configuração.
@@ -157,6 +167,7 @@ Antes de ler ficheiros PHP inteiros, usa o faststunt (saída curta, --json dispo
 - [docs/configuracao.md](docs/configuracao.md): todas as opções do `faststunt.config.json`
 - [docs/adaptadores.md](docs/adaptadores.md): como escrever um adaptador
 - [docs/ferramentas.md](docs/ferramentas.md): a página Ferramentas e `faststunt sintaxe`
+- [docs/docker.md](docs/docker.md): a página Docker e `faststunt docker`
 - [docs/publicar.md](docs/publicar.md): como sai uma versão (tag → testes → npm → release)
 - [docs/seguranca.md](docs/seguranca.md): o que o faststunt faz com credenciais e dados
 - [CHANGELOG.md](CHANGELOG.md)

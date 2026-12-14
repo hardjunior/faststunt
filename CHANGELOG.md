@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 — 2026-12-14
+
+- **Página Docker** e `faststunt docker`:
+  - motor e serviços do compose, com estado, saúde e portas; botão para abrir o
+    Docker Desktop quando o motor está parado;
+  - arrancar, parar, reiniciar e reconstruir um serviço ou todos; registo de cada
+    serviço; botão Terminal que abre uma janela já dentro do contentor;
+  - comandos rápidos (`docker.comandos`) e consola livre (`docker.consolaLivre`,
+    desligada por omissão);
+  - configuração da pasta do compose na página, com verificação enquanto se escreve;
+  - `docker.arrancarNoInicio`: o `faststunt start` abre o Docker Desktop, se for
+    preciso, e arranca os serviços.
+- O backup usa `docker.pasta` quando está definida.
+- Histórico com filtro «Docker». Ver [docs/docker.md](docs/docker.md).
+
 ## 0.6.2 — 2026-12-13
 
 - A 0.6.1 foi a primeira versão publicada pelo GitHub Actions; retirado o passo

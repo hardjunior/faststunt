@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { errosFerramentas } from './ferramentas/executar.js';
+import { errosDocker } from './docker/compose.js';
 
 export const CONFIG_NAME = 'faststunt.config.json';
 
@@ -86,6 +87,17 @@ export const DEFAULTS = {
 	// Só se editam no ficheiro (o painel não as pode criar nem alterar). Ver docs/ferramentas.md.
 	ferramentas: {
 		lista: [], // [{ "id": "testes", "nome": "Testes", "grupo": "Validar", "comando": ["vendor/bin/phpunit"], "validar": true }]
+	},
+	// Página "Docker": o docker compose do projeto. Ver docs/docker.md.
+	// A página muda pasta, arrancarNoInicio e ligacoes; o resto só no ficheiro.
+	docker: {
+		pasta: '', // pasta do docker-compose.yml (vazio = backup.composeDir)
+		arrancarNoInicio: false, // "faststunt start" abre o Docker Desktop e faz "compose up -d"
+		ligacoes: [], // [{ "nome": "Site", "url": "http://localhost:8080" }]
+		desktop: '', // vazio = C:\Program Files\Docker\Docker\Docker Desktop.exe
+		terminal: {}, // shell do botão Terminal por serviço: { "php": "bash" } (por omissão bash)
+		comandos: [], // [{ "id": "build", "nome": "Build", "servico": "php", "comando": ["npm", "run", "build"] }]
+		consolaLivre: false, // true: a página corre um comando escrito à mão dentro de um contentor
 	},
 };
 
@@ -199,6 +211,7 @@ export function validateConfig(raw) {
 		if (!isObj(raw.ferramentas)) erros.push('ferramentas tem de ser um objeto');
 		else erros.push(...errosFerramentas(raw.ferramentas));
 	}
+	erros.push(...errosDocker(raw.docker));
 	const ia = raw.ia;
 	if (ia !== undefined) {
 		if (!isObj(ia)) erros.push('ia tem de ser um objeto');

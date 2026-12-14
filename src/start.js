@@ -3,6 +3,7 @@
 //   2. grafo incremental + GRAPH_REPORT.md
 //   3. RAG em segundo plano (não prende o arranque)
 //   4. hooks do git reinstalados se faltarem
+// Com docker.arrancarNoInicio, antes de tudo abre o Docker Desktop (se preciso) e faz compose up -d.
 import fs from 'node:fs';
 import path from 'node:path';
 import { doctor } from './doctor.js';
@@ -13,6 +14,11 @@ import { relatorio, relatorioMarkdown } from './graph/report.js';
 export async function start(ctx, fl = {}) {
 	const t0 = Date.now();
 	console.log(`== faststunt start · ${ctx.cfg.projeto}`);
+
+	if (ctx.cfg.docker?.arrancarNoInicio && !fl['sem-docker']) {
+		const { arrancarTudo } = await import('./docker/compose.js');
+		await arrancarTudo(ctx);
+	}
 
 	const checks = await doctor(ctx);
 	const maus = checks.filter((c) => !c.ok);

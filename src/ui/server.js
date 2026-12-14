@@ -17,7 +17,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadConfig, saveConfig, validateConfig, DEFAULTS } from '../config.js';
+import { loadConfig, saveConfig, validateConfig, deepMerge, DEFAULTS } from '../config.js';
 import { lastRuns } from '../runs.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +41,7 @@ const STATIC = {
 	'/mapa.js': [path.join(here, 'mapa.js'), 'text/javascript; charset=utf-8'],
 	'/gitia.js': [path.join(here, 'gitia.js'), 'text/javascript; charset=utf-8'],
 	'/ferramentas.js': [path.join(here, 'ferramentas.js'), 'text/javascript; charset=utf-8'],
+	'/docker.js': [path.join(here, 'docker.js'), 'text/javascript; charset=utf-8'],
 	'/app.css': [path.join(here, 'app.css'), 'text/css; charset=utf-8'],
 	'/icone.svg': [path.join(here, 'icone.svg'), 'image/svg+xml'],
 	'/vendor/3d-force-graph.js': [acharVendor(), 'text/javascript; charset=utf-8'],
@@ -334,6 +335,12 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					}
 					if (JSON.stringify(raw.ferramentas ?? null) !== JSON.stringify(atual.ferramentas ?? null))
 						return send(res, 400, { erro: 'As ferramentas só se mudam no ficheiro de configuração', erros: [`edita "ferramentas" em ${ctx.file}: são comandos, por isso a página não os pode criar nem alterar`] });
+					// no Docker, o que corre comandos (comandos rápidos, consola, terminal, Docker Desktop) também é só do ficheiro
+					const dNovo = deepMerge(DEFAULTS, raw).docker;
+					const dAtual = deepMerge(DEFAULTS, atual).docker;
+					const soFicheiro = ['comandos', 'consolaLivre', 'terminal', 'desktop'].filter((k) => JSON.stringify(dNovo[k]) !== JSON.stringify(dAtual[k]));
+					if (soFicheiro.length)
+						return send(res, 400, { erro: 'Esta parte do Docker só se muda no ficheiro de configuração', erros: soFicheiro.map((k) => `edita "docker.${k}" em ${ctx.file}`) });
 					saveConfig(ctx.file, raw);
 					reload();
 					return send(res, 200, { ok: true });
@@ -414,6 +421,50 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					const st = fs.statSync(p);
 					if (st.size > 20 * 1024 * 1024) return send(res, 413, { erro: 'relatório grande demais para mostrar aqui', caminho: p });
 					return send(res, 200, { html: fs.readFileSync(p, 'utf-8'), caminho: p, quando: st.mtime.toISOString() });
+				}
+				case 'GET /api/docker': {
+					reload();
+					const d = await import('../docker/compose.js');
+					return send(res, 200, await d.estado(ctx));
+				}
+				case 'GET /api/docker/pasta': {
+					// verifica uma pasta enquanto se escreve na configuração (não grava nada)
+					const d = await import('../docker/compose.js');
+					const p = String(url.searchParams.get('pasta') || '');
+					if (p.length > 400) return send(res, 400, { erro: 'caminho demasiado comprido' });
+					return send(res, 200, d.verificarPasta(ctx, p));
+				}
+				case 'GET /api/docker/registo': {
+					const d = await import('../docker/compose.js');
+					try {
+						return send(res, 200, await d.registo(ctx, String(url.searchParams.get('servico') || ''), url.searchParams.get('linhas')));
+					} catch (e) {
+						return send(res, 400, { erro: e.message });
+					}
+				}
+				case 'POST /api/docker/acao':
+				case 'POST /api/docker/comando':
+				case 'POST /api/docker/consola':
+				case 'POST /api/docker/terminal':
+				case 'POST /api/docker/desktop':
+				case 'POST /api/docker/parar': {
+					reload();
+					const b = await lerCorpo(req);
+					const d = await import('../docker/compose.js');
+					const qual = url.pathname.slice('/api/docker/'.length);
+					try {
+						if (qual === 'parar') return send(res, 200, { parada: d.pararExecucao(String(b.chave || '')) });
+						if (qual === 'desktop') return send(res, 200, await d.abrirDesktop(ctx));
+						if (qual === 'terminal') return send(res, 200, await d.terminal(ctx, String(b.servico || '')));
+						const r =
+							qual === 'acao' ? await d.acao(ctx, String(b.acao || ''), b.servico ? String(b.servico) : undefined)
+							: qual === 'comando' ? await d.comando(ctx, String(b.id || ''))
+							: await d.consola(ctx, String(b.servico || ''), String(b.comando || ''));
+						r.fim.catch(() => {});
+						return send(res, 200, { runId: r.runId, inicio: r.inicio });
+					} catch (e) {
+						return send(res, 400, { erro: e.message });
+					}
 				}
 				case 'GET /api/git/commits': {
 					// plano de commits: só propõe; o painel nunca corre git add/commit

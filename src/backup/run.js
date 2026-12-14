@@ -121,7 +121,7 @@ function gitBash() {
 const posix = (p) => p.replace(/\\/g, '/').replace(/^([A-Za-z]):/, (_, d) => `/${d.toLowerCase()}`);
 
 function docker(ctx, sub, log) {
-	const dir = ctx.abs(ctx.cfg.backup.composeDir);
+	const dir = ctx.abs(ctx.cfg.docker?.pasta || ctx.cfg.backup.composeDir);
 	log(`[docker] docker compose ${sub} (${dir})`);
 	const code = correr('docker', ['compose', ...(sub === 'up' ? ['up', '-d'] : ['down'])], { cwd: dir }, log);
 	if (code !== 0) log(`[AVISO] docker compose ${sub} devolveu ${code}`);

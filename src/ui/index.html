@@ -16,6 +16,7 @@
   <symbol id="i-agenda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-codigo" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/></symbol>
   <symbol id="i-ferramenta" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 12.6a6 6 0 0 1-7.7 1.6l-6.6 6.6a2 2 0 0 1-2.8-2.8l6.6-6.6A6 6 0 0 1 12.1 3.7l1.3 1.3a4 4 0 0 0 1.3 1.3Z"/></symbol>
+  <symbol id="i-docker" viewBox="0 0 24 24"><path d="M3 12.5h15.5c1.2 0 2.2-.6 2.7-1.6.4.2.8.3 1.3.3-.5 3.9-3.6 7.3-9.5 7.3C7 18.5 3.6 16 3 12.5Z"/><path d="M5 12.5v-3h3v3M8 12.5v-3h3v3M11 12.5v-3h3v3M8 9.5v-3h3v3M11 9.5v-3h3v3"/></symbol>
   <symbol id="i-parar" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
   <symbol id="i-correr" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5L8 5.5Z"/></symbol>
   <symbol id="i-git" viewBox="0 0 24 24"><circle cx="6" cy="5.5" r="2"/><circle cx="6" cy="18.5" r="2"/><circle cx="18" cy="8.5" r="2"/><path d="M6 7.5v9M18 10.5c0 4-5 3.5-11 6.5"/></symbol>
@@ -68,6 +69,7 @@
     <button type="button" data-vista="codigo"><svg class="i"><use href="#i-codigo"/></svg>Código e RAG</button>
     <button type="button" data-vista="gitia"><svg class="i"><use href="#i-git"/></svg>Git e IA</button>
     <button type="button" data-vista="ferramentas"><svg class="i"><use href="#i-ferramenta"/></svg>Ferramentas</button>
+    <button type="button" data-vista="docker"><svg class="i"><use href="#i-docker"/></svg>Docker</button>
     <button type="button" data-vista="historico"><svg class="i"><use href="#i-historico"/></svg>Histórico</button>
     <button type="button" data-vista="avancado"><svg class="i"><use href="#i-avancado"/></svg>Avançado</button>
   </nav>
@@ -327,11 +329,29 @@
     <div id="fer-grupos"></div>
   </section>
 
+  <!-- ================================================================ DOCKER -->
+  <section class="vista" data-vista="docker" hidden>
+    <header class="cab">
+      <div><h1>Docker</h1><p class="sub">Arranca, para e acompanha os serviços do projeto sem abrir o terminal. Cada ação fica no Histórico, com o log completo.</p></div>
+      <div class="acoes" id="dk-acoes">
+        <button type="button" class="bt primario" data-dk="arrancar"><svg class="i"><use href="#i-correr"/></svg>Arrancar tudo</button>
+        <button type="button" class="bt" data-dk="reiniciar"><svg class="i"><use href="#i-atualizar"/></svg>Reiniciar tudo</button>
+        <button type="button" class="bt" data-dk="parar"><svg class="i"><use href="#i-parar"/></svg>Parar tudo…</button>
+        <button type="button" class="bt fantasma" data-dk="reconstruir"><svg class="i"><use href="#i-ferramenta"/></svg>Reconstruir…</button>
+      </div>
+    </header>
+    <section class="cartao" id="dk-motor"></section>
+    <section class="cartao" id="dk-servicos"></section>
+    <section class="cartao" id="dk-comandos" hidden></section>
+    <section class="cartao" id="dk-consola"></section>
+    <section class="cartao" id="dk-config"></section>
+  </section>
+
   <!-- ================================================================ HISTÓRICO -->
   <section class="vista" data-vista="historico" hidden>
     <header class="cab"><div><h1>Histórico</h1><p class="sub">Cada execução tem o seu log completo.</p></div>
       <div class="acoes segmentado" id="filtro-hist">
-        <button type="button" data-v="" class="ativo">Tudo</button><button type="button" data-v="backup">Backups</button><button type="button" data-v="indexar">RAG</button><button type="button" data-v="hook">Hooks</button><button type="button" data-v="ferramenta">Ferramentas</button>
+        <button type="button" data-v="" class="ativo">Tudo</button><button type="button" data-v="backup">Backups</button><button type="button" data-v="indexar">RAG</button><button type="button" data-v="hook">Hooks</button><button type="button" data-v="ferramenta">Ferramentas</button><button type="button" data-v="docker">Docker</button>
       </div>
     </header>
     <section class="cartao"><table class="tabela"><thead><tr><th>Quando</th><th>O quê</th><th>Resultado</th><th>Duração</th><th>Detalhe</th><th></th></tr></thead><tbody id="runs"></tbody></table></section>

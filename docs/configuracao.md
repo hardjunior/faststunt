@@ -166,6 +166,16 @@ Comandos de uso diário do projeto. Formato, argumentos, marcadores e regras de
 segurança: [ferramentas.md](ferramentas.md). Só se mudam no ficheiro: a página
 recusa guardar alterações a `ferramentas`.
 
+### `docker`: a página «Docker»
+
+```json
+"docker": { "pasta": "docker", "arrancarNoInicio": false, "ligacoes": [], "comandos": [], "consolaLivre": false }
+```
+
+Pasta do compose, arranque automático, ligações, comandos rápidos, consola e
+terminal: [docker.md](docker.md). A página muda `pasta`, `arrancarNoInicio` e
+`ligacoes`; `comandos`, `consolaLivre`, `terminal` e `desktop` só no ficheiro.
+
 ### `ia`: o separador «Git e IA»
 
 ```json

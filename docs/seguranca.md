@@ -46,6 +46,13 @@
     na página são validados por lista fechada, padrão ou interruptor;
   - as que alteram dados (`confirmar`) pedem que se escreva uma palavra antes de correr;
   - o relatório HTML de uma ferramenta é mostrado num `iframe` com `sandbox`, sem scripts.
+- **Docker** (`docker` no config), detalhe em [docker.md](docker.md):
+  - sem shell no Windows; o serviço tem de existir no compose da pasta configurada;
+  - nunca há `down`, `rm` nem `prune`, por isso os volumes (a base de dados) ficam;
+  - `comandos`, `consolaLivre`, `terminal` e `desktop` só se mudam no ficheiro: o
+    `PUT /api/config` recusa a gravação se a página os tentar mudar;
+  - a consola livre vem desligada e, ligada, corre o comando com `sh` dentro do
+    contentor.
 - **Plano de commits**: o painel só propõe e copia comandos. Nunca corre `git add`
   nem `git commit`.
 - O cabeçalho `Host` é verificado, o que impede ataques de *DNS rebinding*.
@@ -59,7 +66,9 @@
   não há CDN.
 - Todo o conteúdo dinâmico entra na página por `textContent`, nunca `innerHTML`.
 - Os ids de log são validados (`^[\w-]+$`), o que impede *path traversal*.
-- As ações da página só lançam comandos fixos do faststunt, nunca comandos livres.
+- As ações da página só lançam comandos fixos do faststunt ou escritos no ficheiro de
+  configuração. A única exceção é a consola do Docker, desligada por omissão, que corre
+  dentro de um contentor.
 
 ## Configuração
 
