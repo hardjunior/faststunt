@@ -55,3 +55,30 @@ test('commits: domínio, mensagem e camada', () => {
 	assert.ok(camada('src/app/Database/Migrations/x.php') < camada('src/app/Models/X.php'));
 	assert.ok(camada('src/app/Controllers/X.php') < camada('src/app/View/x/y.php'));
 });
+
+test('commits por conversa: cada conversa só com o que fez; sem conversa à parte, por domínio', () => {
+	const dados = {
+		sessoes: [
+			{ chave: 'claude:a', titulo: 'Página editável para planeamento', fonte: 'claude' },
+			{ chave: 'codex:b', titulo: 'Erro ao gravar escala', fonte: 'codex' },
+		],
+		ficheiros: [
+			f('src/app/Controllers/MapaVoltaController.php'),
+			f('src/app/Services/MapaVoltaPlaneamentoService.php', ['claude:a']),
+			f('src/app/Controllers/RhEscalaController.php', ['codex:b']),
+			f('src/app/Models/Viatura.php', ['claude:a', 'codex:b']),
+			f('src/app/Controllers/Outro.php', [], { conflito: true }),
+		],
+	};
+	const p = planoCommits(dados, new Map(), { juntarPorDominio: false });
+	const a = p.grupos.find((g) => g.sessao === 'claude:a');
+	assert.deepEqual(a.ficheiros.map((x) => x.caminho), ['src/app/Services/MapaVoltaPlaneamentoService.php'], 'o controller sem conversa não entra na conversa');
+	assert.equal(a.mensagem, 'Feat Mapa Volta Planeamento - pagina editavel para planeamento');
+	const b = p.grupos.find((g) => g.sessao === 'codex:b');
+	assert.match(b.mensagem, /^Fix Rh Escala - erro ao gravar escala$/);
+	const sem = p.grupos.filter((g) => !g.sessao);
+	assert.deepEqual(sem.flatMap((g) => g.ficheiros.map((x) => x.caminho)), ['src/app/Controllers/MapaVoltaController.php']);
+	assert.ok(sem[0].mensagem.startsWith('Feat Mapa Volta'), 'sem conversa também leva mensagem');
+	assert.deepEqual(p.decidir.map((x) => x.caminho).sort(), ['src/app/Controllers/Outro.php', 'src/app/Models/Viatura.php']);
+	assert.deepEqual(p.decidir.find((x) => x.caminho.endsWith('Viatura.php')).opcoes, ['s:claude:a', 's:codex:b']);
+});

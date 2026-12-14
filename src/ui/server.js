@@ -534,7 +534,8 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					} catch {
 						/* sem grafo: ordena só pela camada */
 					}
-					return send(res, 200, { ...planoCommits(d, deps), sessoes: d.sessoes.map((s) => ({ chave: s.chave, titulo: s.titulo, fonte: s.fonte })) });
+					const porConversa = url.searchParams.get('por') === 'conversa';
+					return send(res, 200, { ...planoCommits(d, deps, { juntarPorDominio: !porConversa }), sessoes: d.sessoes.map((s) => ({ chave: s.chave, titulo: s.titulo, fonte: s.fonte })) });
 				}
 				case 'GET /api/mapa': {
 					const { dadosMapa } = await import('../graph/mapa.js');

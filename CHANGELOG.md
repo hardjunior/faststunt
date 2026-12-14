@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.3 — 2026-12-14
+
+- **Git e IA, «Por commitar» legível**: num cartão estreito (menos de ~720 px) cada
+  ficheiro passa a duas linhas, com o nome e a pasta inteiros em cima e estado,
+  linhas, conversa e data por baixo. Com espaço, continua a tabela de 5 colunas.
+- **Agrupar por conversa** (seletor «Por estado | Por conversa», fica guardado):
+  - um bloco por conversa só com os ficheiros que ela editou, com mensagem de commit
+    sugerida e editável e «Copiar comandos» (`git add` + `git commit`; o painel nunca
+    corre o git);
+  - ficheiros de várias conversas ficam «A decidir», com um seletor da conversa;
+  - os sem conversa agrupam-se pelo domínio, também com mensagem sugerida;
+  - `GET /api/git/commits?por=conversa` (o «Propor commits» continua a juntar os sem
+    conversa ao domínio da conversa).
+- **Conversas recolhem e abrem**: recolhidas ficam numa faixa estreita com o número de
+  conversas e um ponto verde se há uma ativa; a escolha fica guardada.
+
 ## 0.7.2 — 2026-12-14
 
 - **Painel sem relógios.** As páginas deixaram de perguntar de 20 em 20 s (Início),

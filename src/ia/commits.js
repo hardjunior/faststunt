@@ -86,9 +86,11 @@ export function mensagem(dom, titulo, nFich) {
 /**
  * @param {object} dados  resultado de cruzar() (ficheiros com .sessoes e lista .sessoes)
  * @param {Map<string, Set<string>>} [deps]  caminho -> caminhos (do repo) de que depende
+ * @param {{ juntarPorDominio?: boolean }} [opcoes]  false: um ficheiro sem conversa nunca entra
+ *   no grupo de uma conversa (vista «Por conversa» da página: cada conversa só com o que fez)
  * @returns {{ grupos: object[], decidir: object[], staged: number }}
  */
-export function planoCommits(dados, deps = new Map()) {
+export function planoCommits(dados, deps = new Map(), { juntarPorDominio = true } = {}) {
 	const porChave = new Map((dados.sessoes || []).map((s) => [s.chave, s]));
 	const grupos = new Map(); // id -> grupo
 	const decidir = [];
@@ -117,7 +119,7 @@ export function planoCommits(dados, deps = new Map()) {
 	for (const f of semDono) {
 		const d = dominio(f.caminho);
 		let melhor = null;
-		if (d.chave.length >= MIN_PREFIXO) {
+		if (juntarPorDominio && d.chave.length >= MIN_PREFIXO) {
 			for (const g of grupos.values()) {
 				for (const x of g.ficheiros) {
 					const p = prefixoComum(d.chave, dominio(x.caminho).chave);

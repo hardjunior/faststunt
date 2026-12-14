@@ -34,7 +34,12 @@ proteger esse projeto:
     commit, e os ficheiros mexidos por mais de uma conversa;
   - só leitura: nunca faz add, commit nem push, e não lê o texto das conversas;
   - **plano de commits**: agrupa por conversa, junta os ficheiros sem conversa pelo
-    domínio e ordena pelas dependências do código; copias os comandos e decides.
+    domínio e ordena pelas dependências do código; copias os comandos e decides;
+  - **agrupar por conversa**: um bloco por conversa, só com o que ela fez, com uma
+    mensagem de commit sugerida e editável e «Copiar comandos»; os ficheiros de várias
+    conversas escolhem o bloco, os sem conversa agrupam-se pelo domínio;
+  - o cartão das conversas recolhe numa faixa estreita; num cartão estreito, cada
+    ficheiro ocupa duas linhas (nome inteiro em cima).
 - **Ferramentas e saúde do projeto**:
   - as ferramentas de uso diário do projeto (testes, auditorias, complexidade,
     sintaxe, estado da BD) num clique, com log ao vivo e histórico;

@@ -304,6 +304,9 @@
     <div class="gitia-grelha">
       <section class="cartao">
         <div class="cartao-cab"><h2>Por commitar</h2>
+          <div class="segmentado" id="gitia-agrupar" role="group" aria-label="Agrupar a lista">
+            <button type="button" data-v="estado">Por estado</button><button type="button" data-v="conversa">Por conversa</button>
+          </div>
           <div class="segmentado" id="gitia-filtro">
             <button type="button" data-v="" class="ativo">Tudo</button><button type="button" data-v="ia">Com IA</button><button type="button" data-v="mao">Sem conversa</button><button type="button" data-v="varias">Várias conversas</button>
           </div>
@@ -311,10 +314,16 @@
         <div id="gitia-sel"></div>
         <div id="gitia-ficheiros"></div>
       </section>
-      <section class="cartao">
-        <div class="cartao-cab"><h2>Conversas</h2><label class="interruptor pequeno"><input type="checkbox" id="gitia-todas"><span></span>Todas</label></div>
-        <div id="gitia-sessoes"></div>
-        <p class="dica" id="gitia-fontes"></p>
+      <section class="cartao" id="gitia-conversas-cartao">
+        <div class="cartao-cab"><h2>Conversas</h2>
+          <div class="acoes"><label class="interruptor pequeno"><input type="checkbox" id="gitia-todas"><span></span>Todas</label>
+          <button type="button" class="bt pequeno fantasma" id="gitia-recolher" aria-controls="gitia-conversas-corpo" aria-expanded="true" aria-label="Recolher as conversas"><svg class="i"><use href="#i-seta"/></svg></button></div>
+        </div>
+        <button type="button" class="gitia-rail" id="gitia-rail" hidden></button>
+        <div id="gitia-conversas-corpo">
+          <div id="gitia-sessoes"></div>
+          <p class="dica" id="gitia-fontes"></p>
+        </div>
       </section>
     </div>
   </section>

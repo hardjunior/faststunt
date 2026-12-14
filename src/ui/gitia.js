@@ -9,6 +9,12 @@ let dados = null;
 let filtro = '';
 let sessaoSel = null; // chave da conversa escolhida (filtra os ficheiros)
 let aCarregar = false;
+// agrupar a lista: 'estado' (staged, modificados, novos) ou 'conversa' (um commit por conversa)
+let agrupar = localStorage.getItem('faststunt-gitia-agrupar') === 'conversa' ? 'conversa' : 'estado';
+let porConversa = null; // plano do servidor (GET /api/git/commits?por=conversa)
+const mensagens = new Map(); // id do grupo -> mensagem editada (sobrevive às atualizações)
+const escolhas = new Map(); // caminho -> id do grupo escolhido para um ficheiro de várias conversas
+let recolhida = localStorage.getItem('faststunt-gitia-conversas') === 'recolhida';
 
 const FONTE = { claude: 'Claude Code', codex: 'Codex' };
 const ESTADO = {
@@ -84,13 +90,42 @@ function chipsSessoes(f) {
 	);
 }
 
-function ficheiros() {
-	const { el, icone, relativo } = ctx;
-	let lista = dados.ficheiros;
+/** Uma linha da lista: com espaço, 5 colunas; num cartão estreito, nome em cima e o resto por baixo. */
+function linhaF(f, extra) {
+	const { el, relativo } = ctx;
+	const partes = f.caminho.replace(/\/$/, '').split('/');
+	const nome = partes.pop() + (f.pasta ? '/' : '');
+	return el(
+		'li',
+		{ class: `gitia-f ${f.varias ? 'varias' : ''}` },
+		el(
+			'div',
+			{ class: 'gitia-fich' },
+			el('span', { class: 'gitia-nome', title: f.antigo ? `${f.antigo} → ${f.caminho}` : f.caminho }, nome),
+			el('span', { class: 'gitia-pasta', title: partes.join('/') }, partes.join('/')),
+		),
+		el(
+			'div',
+			{ class: 'gitia-meta' },
+			el('span', { class: 'gitia-est' }, rotuloEstado(f)),
+			el('span', { class: 'gitia-linhas' }, f.mais || f.menos ? [el('span', { class: 'mais' }, `+${f.mais}`), ' ', el('span', { class: 'menos' }, `−${f.menos}`)] : ''),
+			extra || chipsSessoes(f),
+			el('span', { class: 'gitia-quando', title: f.mudou ? new Date(f.mudou).toLocaleString('pt-PT') : '' }, f.mudou ? relativo(f.mudou) : ''),
+		),
+	);
+}
+
+function filtrar(lista) {
 	if (filtro === 'ia') lista = lista.filter((f) => f.sessoes.length);
 	else if (filtro === 'mao') lista = lista.filter((f) => !f.sessoes.length);
 	else if (filtro === 'varias') lista = lista.filter((f) => f.varias);
 	if (sessaoSel) lista = lista.filter((f) => f.sessoes.some((s) => s.chave === sessaoSel));
+	return lista;
+}
+
+function ficheiros() {
+	const { el, icone } = ctx;
+	const lista = filtrar(dados.ficheiros);
 
 	const s = sessaoSel && dados.sessoes.find((x) => x.chave === sessaoSel);
 	$('#gitia-sel').replaceChildren(
@@ -112,6 +147,7 @@ function ficheiros() {
 		$('#gitia-ficheiros').replaceChildren(el('p', { class: 'vazio' }, 'Nenhum ficheiro com este filtro.'));
 		return;
 	}
+	if (agrupar === 'conversa') return desenharPorConversa(lista);
 	const blocos = [];
 	for (const [g, titulo, dica] of GRUPOS) {
 		const doGrupo = lista.filter((f) => grupoDe(f) === g);
@@ -121,28 +157,7 @@ function ficheiros() {
 				'div',
 				{ class: `gitia-grupo ${g}` },
 				el('h3', {}, titulo, el('span', { class: 'etq' }, String(doGrupo.length)), el('small', {}, dica)),
-				el(
-					'ul',
-					{ class: 'gitia-lista' },
-					doGrupo.map((f) => {
-						const partes = f.caminho.replace(/\/$/, '').split('/');
-						const nome = partes.pop() + (f.pasta ? '/' : '');
-						return el(
-							'li',
-							{ class: f.varias ? 'varias' : '' },
-							el(
-								'div',
-								{ class: 'gitia-fich' },
-								el('span', { class: 'gitia-nome', title: f.antigo ? `${f.antigo} → ${f.caminho}` : f.caminho }, nome),
-								el('span', { class: 'gitia-pasta' }, partes.join('/')),
-							),
-							el('span', { class: 'gitia-est' }, rotuloEstado(f)),
-							el('span', { class: 'gitia-linhas' }, f.mais || f.menos ? [el('span', { class: 'mais' }, `+${f.mais}`), ' ', el('span', { class: 'menos' }, `−${f.menos}`)] : ''),
-							chipsSessoes(f),
-							el('span', { class: 'gitia-quando', title: f.mudou ? new Date(f.mudou).toLocaleString('pt-PT') : '' }, f.mudou ? relativo(f.mudou) : ''),
-						);
-					}),
-				),
+				el('ul', { class: 'gitia-lista' }, doGrupo.map((f) => linhaF(f))),
 			),
 		);
 	}
@@ -196,6 +211,139 @@ function sessoes() {
 		: '';
 }
 
+// ------------------------------------------------------------------ agrupar por conversa
+/** Grupos do plano, já com as escolhas feitas para os ficheiros de várias conversas. */
+function gruposPorConversa() {
+	const grupos = porConversa.grupos.map((g) => ({ ...g, ficheiros: [...g.ficheiros] }));
+	const porId = new Map(grupos.map((g) => [g.id, g]));
+	const fora = [];
+	for (const d of porConversa.decidir) {
+		const alvo = porId.get(escolhas.get(d.caminho));
+		if (alvo) alvo.ficheiros.push(d);
+		else fora.push(d);
+	}
+	for (const g of grupos) g.mensagemAtual = mensagens.get(g.id) ?? g.mensagem;
+	return { grupos, fora };
+}
+
+function desenharPorConversa(lista) {
+	const { el, icone } = ctx;
+	if (!porConversa) {
+		$('#gitia-ficheiros').replaceChildren(el('p', { class: 'vazio' }, 'A preparar os grupos…'));
+		return;
+	}
+	const visiveis = new Set(lista.map((f) => f.caminho));
+	const porCaminho = new Map(dados.ficheiros.map((f) => [f.caminho, f]));
+	const porChave = new Map(dados.sessoes.map((s) => [s.chave, s]));
+	const { grupos, fora } = gruposPorConversa();
+	const blocos = [];
+	const linhas = (itens, extra) => itens.filter((x) => visiveis.has(x.caminho) && porCaminho.has(x.caminho)).map((x) => linhaF(porCaminho.get(x.caminho), extra?.(x)));
+
+	// ficheiros de várias conversas: escolhe-se em que commit entram
+	const seletor = (x) => {
+		const ops = (x.opcoes || []).map((id) => {
+			const g = grupos.find((y) => y.id === id);
+			return el('option', { value: id }, nomeSessao(porChave.get(g?.sessao) || { titulo: g?.titulo }));
+		});
+		const s = el(
+			'select',
+			{
+				class: 'gitia-mover',
+				'aria-label': `Em que conversa entra ${x.caminho}`,
+				onchange: (e) => {
+					if (e.target.value) escolhas.set(x.caminho, e.target.value);
+					else escolhas.delete(x.caminho);
+					ficheiros();
+				},
+			},
+			el('option', { value: '' }, 'Escolher a conversa…'),
+			ops,
+		);
+		s.value = escolhas.get(x.caminho) || '';
+		return s;
+	};
+	const decidir = fora.filter((x) => visiveis.has(x.caminho));
+	if (decidir.length)
+		blocos.push(
+			el(
+				'div',
+				{ class: 'gitia-grupo' },
+				el('h3', {}, icone('alerta'), 'A decidir', el('span', { class: 'etq aviso' }, String(decidir.length)), el('small', {}, 'Mexidos por mais de uma conversa (escolhe em qual entram) ou em conflito (resolve primeiro).')),
+				el('ul', { class: 'gitia-lista' }, linhas(decidir, (x) => (x.opcoes?.length ? seletor(x) : el('span', { class: 'etq erro' }, 'em conflito')))),
+			),
+		);
+	const ordem = [...grupos].sort((a, b) => (b.sessao ? 1 : 0) - (a.sessao ? 1 : 0));
+	for (const g of ordem) {
+		// dentro do bloco da conversa, repetir o nome dela em cada linha só ocupa espaço
+		const itens = linhas(g.ficheiros, g.sessao ? () => el('span') : undefined);
+		if (!itens.length) continue;
+		const s = g.sessao && porChave.get(g.sessao);
+		const doGrupo = g.ficheiros.filter((x) => visiveis.has(x.caminho));
+		const cmds = () => `git add -- ${doGrupo.map((x) => aspas(x.caminho)).join(' ')}\ngit commit -m ${aspas(mensagens.get(g.id) ?? g.mensagem)}`;
+		blocos.push(
+			el(
+				'div',
+				{ class: `gitia-grupo gitia-conversa ${g.fonte || 'sem'}` },
+				el(
+					'div',
+					{ class: 'gitia-conversa-cab' },
+					el('h3', {}, g.sessao ? el('span', { class: 'gitia-ponto' }) : icone('mao'), el('span', { class: 'gitia-conversa-titulo' }, g.sessao ? nomeSessao(s || { titulo: g.titulo }) : `Sem conversa · ${g.dominio || g.pasta || 'outros'}`), el('span', { class: 'etq' }, String(itens.length))),
+					el(
+						'div',
+						{ class: 'gitia-conversa-msg' },
+						el('input', { type: 'text', class: 'gitia-msg', value: g.mensagemAtual, maxLength: 120, 'aria-label': 'Mensagem de commit sugerida', oninput: (e) => mensagens.set(g.id, e.target.value.replace(/["`$]/g, "'")) }),
+						el('button', { type: 'button', class: 'bt pequeno', title: 'Copia o git add destes ficheiros e o git commit com esta mensagem', onclick: () => copiar(cmds(), `Comandos copiados: ${itens.length} ficheiro${itens.length > 1 ? 's' : ''}.`) }, icone('copiar'), 'Copiar comandos'),
+					),
+				),
+				el('ul', { class: 'gitia-lista' }, itens),
+			),
+		);
+	}
+	$('#gitia-ficheiros').replaceChildren(
+		porConversa.staged ? el('p', { class: 'avisos-no' }, icone('dica'), el('span', {}, `Já há ${porConversa.staged} ficheiro${porConversa.staged > 1 ? 's' : ''} em staged: entram no primeiro commit que fizeres.`)) : null,
+		blocos.length ? blocos : el('p', { class: 'vazio' }, 'Nenhum ficheiro com este filtro.'),
+	);
+}
+
+async function carregarPorConversa() {
+	if (agrupar !== 'conversa') return;
+	try {
+		porConversa = await ctx.api('GET', 'gitCommits', undefined, { por: 'conversa' });
+		if (porConversa.semRepo) porConversa = null;
+	} catch (e) {
+		ctx.toast(`Não consegui agrupar por conversa: ${e.message}`, 'erro');
+	}
+	if (dados && !dados.semRepo && agrupar === 'conversa') ficheiros();
+}
+
+function mudarAgrupar(v) {
+	agrupar = v;
+	localStorage.setItem('faststunt-gitia-agrupar', v);
+	$$('#gitia-agrupar button').forEach((x) => x.classList.toggle('ativo', x.dataset.v === v));
+	if (dados && !dados.semRepo) ficheiros();
+	carregarPorConversa();
+}
+
+// ------------------------------------------------------------------ conversas: recolher/abrir
+function aplicarRecolhida() {
+	const { el, icone } = ctx;
+	$('.gitia-grelha').classList.toggle('recolhida', recolhida);
+	const b = $('#gitia-recolher');
+	b.setAttribute('aria-expanded', String(!recolhida));
+	b.title = recolhida ? 'Mostrar as conversas' : 'Recolher as conversas';
+	b.setAttribute('aria-label', b.title);
+	$('#gitia-conversas-corpo').hidden = recolhida;
+	$('#gitia-conversas-cartao h2').hidden = recolhida;
+	$('#gitia-todas').closest('label').hidden = recolhida;
+	const n = dados?.sessoes?.filter((s) => s.ativa || s.pendentes).length ?? 0;
+	const ativa = dados?.sessoes?.some((s) => s.ativa);
+	const rail = $('#gitia-rail');
+	rail.hidden = !recolhida;
+	rail.replaceChildren(icone('conversa'), el('strong', {}, String(n)), ativa ? el('span', { class: 'gitia-rail-ativa' }) : null);
+	rail.title = `${n} conversa${n === 1 ? '' : 's'} com trabalho por commitar${ativa ? ', uma ativa agora' : ''}. Clica para mostrar.`;
+	rail.setAttribute('aria-label', rail.title);
+}
+
 function desenhar() {
 	if (!dados) return;
 	if (dados.semRepo) {
@@ -207,6 +355,7 @@ function desenhar() {
 	kpis();
 	ficheiros();
 	sessoes();
+	aplicarRecolhida();
 }
 
 function escolher(chave) {
@@ -223,6 +372,7 @@ async function carregar(manual) {
 		dados = await ctx.api('GET', 'git');
 		if (sessaoSel && !dados.sessoes?.some((s) => s.chave === sessaoSel)) sessaoSel = null;
 		desenhar();
+		carregarPorConversa();
 		if (manual) ctx.toast('Estado do git atualizado.', 'info', 2500);
 	} catch (e) {
 		ctx.toast(`Não consegui ler o git: ${e.message}`, 'erro');
@@ -364,6 +514,15 @@ export function abrir(c) {
 			if (plano.decidir.length) ctx.toast(`${plano.decidir.length} ficheiro(s) a decidir ficaram de fora.`, 'info');
 		});
 		$('#gitia-todas').addEventListener('change', sessoes);
+		$$('#gitia-agrupar button').forEach((b) => b.addEventListener('click', () => mudarAgrupar(b.dataset.v)));
+		$$('#gitia-agrupar button').forEach((x) => x.classList.toggle('ativo', x.dataset.v === agrupar));
+		const alternar = () => {
+			recolhida = !recolhida;
+			localStorage.setItem('faststunt-gitia-conversas', recolhida ? 'recolhida' : 'aberta');
+			aplicarRecolhida();
+		};
+		$('#gitia-recolher').addEventListener('click', alternar);
+		$('#gitia-rail').addEventListener('click', alternar);
 		$$('#gitia-filtro button').forEach((b) =>
 			b.addEventListener('click', () => {
 				filtro = b.dataset.v;

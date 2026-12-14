@@ -416,7 +416,17 @@ dialog::backdrop { background: rgb(5 8 20 / .6); }
 .gitia-grupo h3 small { color: var(--texto-3); font-weight: 400; font-size: 12px; }
 .gitia-grupo.conflito h3 { color: var(--erro); }
 .gitia-lista { list-style: none; margin: 0; padding: 0; border: 1px solid var(--linha); border-radius: var(--raio-p); overflow: hidden; }
+.gitia-lista { container-type: inline-size; }
 .gitia-lista li { display: grid; grid-template-columns: minmax(0, 1fr) 92px 84px minmax(0, 210px) 86px; align-items: center; gap: 12px; padding: 8px 12px; font-size: 13px; }
+.gitia-meta { display: contents; }
+/* cartão estreito: o nome por inteiro em cima, o resto numa linha por baixo */
+@container (max-width: 720px) {
+	.gitia-lista li.gitia-f { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+	.gitia-f .gitia-nome { white-space: normal; overflow-wrap: anywhere; }
+	.gitia-f .gitia-pasta { white-space: normal; overflow-wrap: anywhere; direction: ltr; }
+	.gitia-f .gitia-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+	.gitia-f .gitia-quando { margin-left: auto; text-align: right; }
+}
 .gitia-lista li + li { border-top: 1px solid var(--linha); }
 .gitia-lista li:hover { background: var(--cartao-2); }
 .gitia-lista li.varias { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--aviso) 45%, transparent); background: color-mix(in srgb, var(--aviso) 6%, transparent); }
@@ -550,3 +560,29 @@ a.dk-porta { color: var(--primaria); }
 .dk-linha-svg path { fill: none; stroke: var(--primaria); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .dk-linha-svg circle { fill: transparent; stroke: none; }
 .dk-linha-svg circle:hover { fill: var(--primaria); }
+
+/* Git e IA: agrupar por conversa */
+.gitia-conversa-cab { display: grid; gap: 8px; margin-bottom: 8px; }
+.gitia-conversa-cab h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; font-weight: 600; }
+.gitia-conversa-titulo { min-width: 0; overflow-wrap: anywhere; }
+.gitia-conversa-msg { display: flex; gap: 8px; align-items: center; }
+.gitia-conversa-msg .gitia-msg { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; }
+.gitia-conversa.sem h3 { color: var(--texto-2); }
+.gitia-mover { max-width: 100%; font-size: 12px; }
+/* Conversas recolhidas: uma faixa estreita à direita */
+.gitia-grelha.recolhida { grid-template-columns: minmax(0, 1fr) 64px; }
+.gitia-grelha.recolhida #gitia-conversas-cartao { padding: 10px 8px; }
+.gitia-grelha.recolhida #gitia-conversas-cartao .cartao-cab { justify-content: center; margin: 0; }
+#gitia-recolher svg { transition: transform var(--rapido); }
+.gitia-grelha.recolhida #gitia-recolher svg { transform: rotate(180deg); }
+.gitia-rail { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; margin-top: 8px; padding: 10px 0; border: 1px solid var(--linha); border-radius: var(--raio-p); background: var(--cartao-2); color: var(--texto); font: inherit; cursor: pointer; }
+.gitia-rail[hidden] { display: none; }
+.gitia-rail:hover { border-color: var(--primaria); }
+.gitia-rail strong { font-size: 15px; }
+.gitia-rail-ativa { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+@media (max-width: 1100px) { .gitia-grelha.recolhida { grid-template-columns: 1fr; } .gitia-rail { flex-direction: row; justify-content: center; } }
+/* cabeçalho do «Por commitar»: título numa linha, agrupar e filtros por baixo */
+.gitia-grelha > .cartao:first-child > .cartao-cab { flex-wrap: wrap; justify-content: flex-start; gap: 8px 12px; }
+.gitia-grelha > .cartao:first-child > .cartao-cab h2 { flex: 1 0 100%; }
+.gitia-grelha > .cartao:first-child > .cartao-cab .segmentado { flex-wrap: nowrap; }
+.gitia-grelha > .cartao:first-child > .cartao-cab .segmentado button { white-space: nowrap; }
