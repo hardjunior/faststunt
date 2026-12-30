@@ -5,6 +5,7 @@ guarda o que se decidiu sobre cada ponto.
 
 | Origem | O que traz |
 |---|---|
+| Segurança | um ponto por falha provável, com o risco, como confirmar e como corrigir; vem primeiro ([segurança](verificar-seguranca.md)) |
 | Raias | um ponto por endereço e tipo de pista |
 | Melhorias | um ponto por melhoria; o mesmo ponto em vários schemas conta uma vez |
 | Esquema | as diferenças entre schemas |

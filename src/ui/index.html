@@ -36,6 +36,7 @@
   <symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
   <symbol id="i-lixo" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.2a1 1 0 0 0 1 .8h7.2a1 1 0 0 0 1-.8L17.5 7"/></symbol>
   <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4 8.8-9"/></symbol>
+  <symbol id="i-seguranca" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.4 7 9 4.1-1.6 7-4.7 7-9V6l-7-2.5Z"/><path d="m9 12 2.2 2.2L15.2 10"/></symbol>
   <symbol id="i-pontos" viewBox="0 0 24 24"><path d="M4 6.5l1.6 1.6L8.5 5M4 13l1.6 1.6 2.9-3.1M4 19.5h4M12 6.5h8M12 13h8M12 19.5h8"/></symbol>
   <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 7.5v6M12 17h.01"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></symbol>
@@ -67,6 +68,7 @@
   </div>
   <nav id="nav">
     <button type="button" data-vista="inicio" class="ativo"><svg class="i"><use href="#i-inicio"/></svg>Início</button>
+    <button type="button" data-vista="seguranca"><svg class="i"><use href="#i-seguranca"/></svg>Segurança<span class="nav-n nav-erro" id="nav-seguranca" hidden></span></button>
     <button type="button" data-vista="pontos"><svg class="i"><use href="#i-pontos"/></svg>Por corrigir<span class="nav-n" id="nav-pontos" hidden></span></button>
     <button type="button" data-vista="entender"><svg class="i"><use href="#i-entender"/></svg>Entender</button>
     <button type="button" data-vista="mapa"><svg class="i"><use href="#i-mapa"/></svg>Mapa do projeto</button>
@@ -316,10 +318,30 @@
     </div>
   </section>
 
-  <!-- ================================================================ DIAGRAMAS -->
+  <!-- ================================================================ SEGURANÇA -->
+  <section class="vista" data-vista="seguranca" hidden>
+    <header class="cab">
+      <div><h1>Segurança</h1><p class="sub">O que alguém podia tentar para entrar, ver ou estragar o que não deve, e o que se encontrou no projeto. Cada ponto diz o que é, o que pode acontecer, como confirmar e como corrigir.</p></div>
+      <div class="acoes"><button type="button" class="bt" id="sg-atualizar"><svg class="i"><use href="#i-atualizar"/></svg>Verificar de novo</button></div>
+    </header>
+    <section class="cartao sg-veredicto" id="sg-veredicto" aria-live="polite"></section>
+    <div id="sg-erros"></div>
+    <div class="sg-riscos" id="sg-riscos"></div>
+    <section class="cartao">
+      <div class="cartao-cab"><h2>Endereços que se abrem sem sessão</h2></div>
+      <div id="sg-enderecos"></div>
+    </section>
+    <section class="cartao">
+      <div class="cartao-cab"><h2>Projetos</h2></div>
+      <p class="dica">Os projetos onde o faststunt já correu neste computador. Para juntar outro, corre <code>faststunt init</code> e depois <code>faststunt seguranca</code> na pasta dele.</p>
+      <div id="sg-projetos"></div>
+    </section>
+  </section>
+
+  <!-- ================================================================ POR CORRIGIR -->
   <section class="vista" data-vista="pontos" hidden>
     <header class="cab">
-      <div><h1>Por corrigir</h1><p class="sub">Tudo o que as Raias, as Melhorias, o Esquema e as Ferramentas encontraram, num só sítio. São pistas até as confirmares. Marcar não corrige nada: um ponto sai sozinho quando deixa de ser encontrado.</p></div>
+      <div><h1>Por corrigir</h1><p class="sub">Tudo o que a Segurança, as Raias, as Melhorias, o Esquema e as Ferramentas encontraram, num só sítio. São pistas até as confirmares. Marcar não corrige nada: um ponto sai sozinho quando deixa de ser encontrado.</p></div>
       <div class="acoes"><button type="button" class="bt" id="pt-atualizar"><svg class="i"><use href="#i-atualizar"/></svg>Atualizar</button></div>
     </header>
     <div class="kpis" id="pt-kpis"></div>
@@ -337,6 +359,7 @@
       <input type="search" class="es-busca" id="pt-busca" placeholder="Procurar…" aria-label="Procurar nos pontos" autocomplete="off">
     </div>
     <div class="dg-barra">
+      <label>Risco <select id="pt-risco"></select></label>
       <label>Origem <select id="pt-origem"></select></label>
       <label>Gravidade <select id="pt-grav"></select></label>
       <label>Área <select id="pt-area"></select></label>
@@ -353,6 +376,7 @@
     <div class="dg-lista" id="pt-lista"></div>
   </section>
 
+  <!-- ================================================================ DIAGRAMAS -->
   <section class="vista vista-diagramas" data-vista="diagramas" hidden>
     <header class="cab">
       <div><h1>Diagramas</h1><p class="sub">As tabelas e como se ligam, as vistas e procedimentos, as classes em UML e o que se pode melhorar. Só leitura: o painel nunca altera a base de dados.</p></div>

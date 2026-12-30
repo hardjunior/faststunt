@@ -46,6 +46,7 @@ const STATIC = {
 	'/ferramentas.js': [path.join(here, 'ferramentas.js'), 'text/javascript; charset=utf-8'],
 	'/docker.js': [path.join(here, 'docker.js'), 'text/javascript; charset=utf-8'],
 	'/esquema.js': [path.join(here, 'esquema.js'), 'text/javascript; charset=utf-8'],
+	'/seguranca.js': [path.join(here, 'seguranca.js'), 'text/javascript; charset=utf-8'],
 	'/pontos.js': [path.join(here, 'pontos.js'), 'text/javascript; charset=utf-8'],
 	'/diagramas.js': [path.join(here, 'diagramas.js'), 'text/javascript; charset=utf-8'],
 	'/entender.js': [path.join(here, 'entender.js'), 'text/javascript; charset=utf-8'],
@@ -267,6 +268,7 @@ export async function startUi(ctx0, { porta, abrir = true, fundo = false, parar 
 
 async function servir(ctx0, { port, token, abrir, say }) {
 	let ctx = ctx0;
+	(await import('../projetos.js')).registar(ctx);
 	const reload = () => (ctx = loadConfig(ctx.file));
 	const tokenBuf = Buffer.from(token);
 	const hostsOk = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
@@ -558,11 +560,21 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					const porConversa = url.searchParams.get('por') === 'conversa';
 					return send(res, 200, { ...planoCommits(d, deps, { juntarPorDominio: !porConversa }), sessoes: d.sessoes.map((s) => ({ chave: s.chave, titulo: s.titulo, fonte: s.fonte })) });
 				}
+				case 'GET /api/seguranca': {
+					// os mesmos pontos, vistos por risco, mais os endereços sem sessão e os outros projetos
+					reload();
+					const p = await import('../pontos/pontos.js');
+					const { projetos } = await import('../projetos.js');
+					const r = await p.recolher(ctx, comGrafo, { so: ['raias', 'seguranca'] });
+					const erros = Object.fromEntries(['raias', 'seguranca'].filter((k) => r.erros[k]).map((k) => [k, r.erros[k]]));
+					return send(res, 200, { ...r.seguranca, conta: r.conta, erros, projetos: projetos(ctx), raiz: ctx.raiz, lido: r.lido });
+				}
 				case 'GET /api/pontos': {
 					// junta todas as origens; só grava as decisões em <dados>/pontos.json
 					reload();
 					const p = await import('../pontos/pontos.js');
-					return send(res, 200, { ...(await p.recolher(ctx, comGrafo, { forcar: url.searchParams.get('atualizar') === '1' })), origens: p.ORIGENS, raiz: ctx.raiz });
+					const { RISCOS } = await import('../seguranca/verificar.js');
+					return send(res, 200, { ...(await p.recolher(ctx, comGrafo, { forcar: url.searchParams.get('atualizar') === '1' })), origens: p.ORIGENS, riscos: Object.entries(RISCOS).map(([k, r]) => [k, r.nome]), raiz: ctx.raiz });
 				}
 				case 'GET /api/pontos/estados': {
 					// só o que está guardado (rápido): para o menu e para as outras páginas

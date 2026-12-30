@@ -95,7 +95,7 @@ test('pontos: ficheiro estragado dá erro e não é substituído; a recolha sobr
 	try {
 		gravar(ctx, cruzar([p('esquema:1')], null, { lidas: ['esquema'], agora: D1 }));
 		const r = await recolher(ctx, async () => { throw new Error('sem grafo'); });
-		assert.deepEqual(Object.keys(r.erros).sort(), ['esquema', 'raias']);
+		assert.deepEqual(Object.keys(r.erros).sort(), ['esquema', 'raias', 'seguranca']);
 		assert.equal(r.pontos[0].estado, 'ver', 'não ficou corrigido');
 		fs.writeFileSync(ficheiro(ctx), '{ estragado');
 		assert.throws(() => ler(ctx), /não o vou substituir/);

@@ -5,6 +5,7 @@ let ctx = null;
 let preparado = false;
 let dados = null; // { pontos, conta, erros, origens, raiz, lido }
 let estado = 'abertos';
+let risco = '';
 let origem = '';
 let grav = '';
 let area = '';
@@ -24,7 +25,7 @@ const PASSO = 100; // linhas desenhadas de cada vez num grupo
 /** Filtro puro. estado: abertos | ver | corrigir | nao | corrigido */
 export function filtrar(pontos, f) {
 	const q = (f.busca || '').trim().toLowerCase();
-	return pontos.filter((p) => (f.estado === 'abertos' ? p.estado === 'ver' || p.estado === 'corrigir' : p.estado === f.estado) && (!f.origem || p.origem === f.origem) && (!f.grav || p.grav === f.grav) && (!f.area || (p.area || 'Sem área') === f.area) && (!q || [p.titulo, p.grupo, p.detalhe, p.motivo, p.nota, p.motivoNao, p.ficheiro].some((t) => t && t.toLowerCase().includes(q))));
+	return pontos.filter((p) => (f.estado === 'abertos' ? p.estado === 'ver' || p.estado === 'corrigir' : p.estado === f.estado) && (!f.risco || (f.risco === 'todos' ? !!p.risco : p.risco === f.risco)) && (!f.origem || p.origem === f.origem) && (!f.grav || p.grav === f.grav) && (!f.area || (p.area || 'Sem área') === f.area) && (!q || [p.titulo, p.grupo, p.detalhe, p.motivo, p.nota, p.motivoNao, p.ficheiro].some((t) => t && t.toLowerCase().includes(q))));
 }
 
 // ------------------------------------------------------------------ usado também por Diagramas
@@ -71,14 +72,17 @@ function corpo(p) {
 		p.estado === 'nao' ? el('p', {}, el('b', {}, 'Porque não é problema: '), p.motivoNao, el('small', {}, ` (${dia(p.decidido)})`)) : null,
 		p.estado === 'corrigido' ? el('p', {}, `Deixou de aparecer em ${dia(p.corrigido)}. Se voltar, reabre sozinho.`) : null,
 		p.semDados ? el('p', { class: 'dica' }, 'A origem deste ponto não pôde ser lida agora: mostra-se o que estava guardado.') : null,
-		p.motivo ? el('p', {}, p.motivo) : null,
-		p.sugestao ? el('p', {}, el('b', {}, 'O que fazer: '), p.sugestao) : null,
-		p.detalhe ? el('p', { class: 'dica' }, [p.origem === 'bd' ? `Schemas: ${p.detalhe}` : p.detalhe, p.ficheiro ? `${p.ficheiro}:${p.linha}` : '', p.quando ? `correu ${ctx.relativo(p.quando)}` : ''].filter(Boolean).join(' · ')) : null,
+		p.motivo ? el('p', {}, p.risco ? el('b', {}, 'O que é: ') : null, p.motivo) : null,
+		p.perigo ? el('p', {}, el('b', {}, 'O que pode acontecer: '), p.perigo) : null,
+		p.confirmar ? el('p', {}, el('b', {}, 'Como confirmar: '), p.confirmar) : null,
+		p.sugestao ? el('p', {}, el('b', {}, p.risco ? 'Como corrigir: ' : 'O que fazer: '), p.sugestao) : null,
+		p.exemplo ? el('pre', { class: 'dg-sql' }, p.exemplo) : null,
+		p.detalhe || p.ficheiro ? el('p', { class: 'dica' }, [p.origem === 'bd' ? `Schemas: ${p.detalhe}` : p.detalhe, p.ficheiro ? `${p.ficheiro}:${p.linha}` : '', p.quando ? `correu ${ctx.relativo(p.quando)}` : ''].filter(Boolean).join(' · ')) : null,
 		p.sql ? el('pre', { class: 'dg-sql' }, p.sql) : null,
 		p.nota ? el('p', {}, el('b', {}, 'Nota: '), p.nota) : null,
 		p.estado === 'corrigido' ? null : el('div', { class: 'es-lado-acoes' },
 			botoesEstado(ctx, p.id, p.estado, () => carregar()),
-			p.motivo && p.ver?.pagina !== 'ferramentas' ? bt(p.ver.pagina === 'esquema' ? 'Ver no Esquema' : 'Ver no diagrama', () => ctx.irPara(p.ver), 'mapa') : null,
+			p.motivo && !['ferramentas', 'seguranca'].includes(p.ver?.pagina) ? bt(p.ver.pagina === 'esquema' ? 'Ver no Esquema' : 'Ver no diagrama', () => ctx.irPara(p.ver), 'mapa') : null,
 			p.run ? bt('Ver o log', () => ctx.verLog(p.run), 'ver') : null,
 			p.origem === 'ferramentas' ? bt('Ir para Ferramentas', () => ctx.irPara({ pagina: 'ferramentas' }), 'ferramenta') : null,
 			url ? el('a', { class: 'bt pequeno', href: url }, 'Abrir código') : null,
@@ -130,22 +134,24 @@ function desenhar() {
 	const kpi = (rot, v, sub) => el('article', { class: 'kpi' }, el('span', { class: 'rot' }, rot), el('strong', {}, num(v)), el('small', { title: sub }, sub));
 	$('#pt-kpis').replaceChildren(
 		kpi('Em aberto', c.abertos, `${num(c.grav.alta)} a ver primeiro · ${num(c.grav.media)} médios · ${num(c.grav.baixa)} pequenos`),
-		kpi('Por corrigir', c.corrigir, 'confirmados como problema'),
+		kpi('Segurança', c.seguranca.alta + c.seguranca.media + c.seguranca.baixa, `${num(c.seguranca.alta)} a ver primeiro`),
 		kpi('Novos ou reabertos', novos, 'nos últimos 7 dias'),
-		kpi('Corrigidos', c.corrigido, `${num(c.nao)} não são problema`),
+		kpi('Corrigidos', c.corrigido, `${num(c.corrigir)} por corrigir · ${num(c.nao)} não são problema`),
 	);
 	menu(c);
 	for (const b of document.querySelectorAll('#pt-estado button')) b.classList.toggle('ativo', b.dataset.v === estado);
 	const op = (sel, xs, v) => sel.replaceChildren(...xs.map(([val, t]) => el('option', { value: val, selected: val === v }, t)));
 	const doEstado = filtrar(dados.pontos, { estado });
 	const quantos = (k, v) => doEstado.filter((p) => (k === 'area' ? p.area || 'Sem área' : p[k]) === v).length;
+	const doRisco = (id) => doEstado.filter((p) => (id === 'todos' ? p.risco : p.risco === id)).length;
+	op($('#pt-risco'), [['', 'Tudo'], ['todos', `Só segurança (${doRisco('todos')})`], ...dados.riscos.map(([k, n]) => [k, `${n} (${doRisco(k)})`])], risco);
 	op($('#pt-origem'), [['', 'Todas as origens'], ...Object.entries(dados.origens).map(([k, n]) => [k, `${n} (${quantos('origem', k)})`])], origem);
 	op($('#pt-grav'), [['', 'Todas'], ...GRAVS.map(([k, n]) => [k, `${n} (${quantos('grav', k)})`])], grav);
 	const areas = [...new Set([...doEstado.map((p) => p.area || 'Sem área'), ...(area ? [area] : [])])].sort((a, b) => a.localeCompare(b, 'pt'));
 	op($('#pt-area'), [['', 'Todas as áreas'], ...areas.map((a) => [a, `${a} (${quantos('area', a)})`])], area);
 	$('#pt-erros').replaceChildren(...Object.entries(dados.erros).map(([o, e]) => el('p', { class: 'pt-reaberto' }, `Não consegui ler «${dados.origens[o]}»: ${e}. Os pontos dessa origem ficaram como estavam.`)));
 
-	const xs = filtrar(dados.pontos, { estado, origem, grav, area, busca });
+	const xs = filtrar(dados.pontos, { estado, risco, origem, grav, area, busca });
 	const visiveis = new Set(xs.map((p) => p.id));
 	for (const id of marcados) if (!visiveis.has(id)) marcados.delete(id); // nunca se decide sobre o que não se está a ver
 	barra();
@@ -153,7 +159,7 @@ function desenhar() {
 	$('#pt-lista').replaceChildren(...(xs.length ? GRAVS.map(([g, nome]) => {
 		const ys = xs.filter((p) => p.grav === g);
 		return ys.length ? el('section', { class: 'dg-grav' }, el('h2', {}, `${nome} (${num(ys.length)})`), [...new Set(ys.map((p) => p.grupo))].map((n) => grupo(`${g}|${n}`, n, g, ys.filter((p) => p.grupo === n)))) : null;
-	}).filter(Boolean) : [el('p', { class: 'dica' }, origem || grav || area || busca ? 'Nada com estes filtros.' : vazio[estado])]));
+	}).filter(Boolean) : [el('p', { class: 'dica' }, risco || origem || grav || area || busca ? 'Nada com estes filtros.' : vazio[estado])]));
 }
 
 // ------------------------------------------------------------------ ações
@@ -198,12 +204,19 @@ async function carregar(atualizar = false) {
 	}
 }
 
+/** Abre já filtrado por um risco (vindo da página Segurança). */
+export function destino(r) {
+	[estado, risco, origem, grav, area, busca] = ['abertos', r || '', '', '', '', ''];
+	if ($('#pt-busca')) $('#pt-busca').value = '';
+}
+
 export function abrir(c) {
 	ctx = c;
 	if (!preparado) {
 		preparado = true;
 		$('#pt-atualizar').addEventListener('click', () => carregar(true));
 		for (const b of document.querySelectorAll('#pt-estado button')) b.addEventListener('click', () => ((estado = b.dataset.v), desenhar()));
+		$('#pt-risco').addEventListener('change', (e) => ((risco = e.target.value), desenhar()));
 		$('#pt-origem').addEventListener('change', (e) => ((origem = e.target.value), desenhar()));
 		$('#pt-grav').addEventListener('change', (e) => ((grav = e.target.value), desenhar()));
 		$('#pt-area').addEventListener('change', (e) => ((area = e.target.value), desenhar()));
@@ -219,5 +232,6 @@ export function abrir(c) {
 		$('#pt-passagem-copiar').addEventListener('click', () => ultima && copiar(ultima.texto, 'Texto copiado.'));
 		$('#pt-passagem-pedido').addEventListener('click', () => ultima && copiar(`Lê ${ultima.caminho} e trata dos pontos pela ordem indicada, seguindo as regras do projeto.`, 'Pedido copiado: cola-o na conversa do projeto.'));
 	}
+	if (dados) desenhar(); // já com o filtro pedido, enquanto se lê de novo
 	carregar();
 }

@@ -37,6 +37,7 @@ const ROTAS = {
 	dockerVivo: '/api/docker/vivo',
 	esquema: '/api/esquema',
 	esquemaPassagem: '/api/esquema/passagem',
+	seguranca: '/api/seguranca',
 	pontos: '/api/pontos',
 	pontosEstados: '/api/pontos/estados',
 	pontosDecidir: '/api/pontos/decidir',
@@ -349,6 +350,7 @@ async function guardar() {
 
 // ------------------------------------------------------------------ navegação
 function mostrar(nome) {
+	if (nome !== vistaAtual) window.scrollTo(0, 0);
 	vistaAtual = nome;
 	$$('#nav button').forEach((b) => b.classList.toggle('ativo', b.dataset.vista === nome));
 	$$('main .vista').forEach((s) => (s.hidden = s.dataset.vista !== nome));
@@ -365,6 +367,7 @@ function mostrar(nome) {
 	else if (dkCarregado) import('./docker.js').then((m) => m.pausar());
 	if (nome === 'docker') dkCarregado = true;
 	if (nome === 'esquema') import('./esquema.js').then((m) => m.abrir({ api, el, icone, toast, relativo }));
+	if (nome === 'seguranca') import('./seguranca.js').then((m) => m.abrir({ api, el, icone, toast, relativo, irPara, editor }));
 	if (nome === 'pontos') import('./pontos.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog, irPara, editor }));
 	if (nome === 'diagramas') import('./diagramas.js').then((m) => m.abrir({ api, el, icone, toast, pedirTexto, editor }));
 	if (nome === 'entender') import('./entender.js').then((m) => m.abrir({ api, el, icone, toast, relativo, aoAviso, editor: () => estado?.efetiva?.ui?.editor || 'vscode://file/{ficheiro}:{linha}' }));
@@ -376,10 +379,12 @@ const editor = () => estado?.efetiva?.ui?.editor || 'vscode://file/{ficheiro}:{l
 async function irPara(a) {
 	if (a.pagina === 'diagramas') (await import('./diagramas.js')).destino(a);
 	if (a.pagina === 'esquema') (await import('./esquema.js')).destino(a.foco);
+	if (a.pagina === 'pontos') (await import('./pontos.js')).destino(a.risco);
+	if (a.pagina === 'seguranca') (await import('./seguranca.js')).destino(a.foco);
 	mostrar(a.pagina);
 }
 /** O número no menu: só lê o que está guardado. */
-const numeroPontos = () => Promise.all([import('./pontos.js'), api('GET', 'pontosEstados')]).then(([m, r]) => m.menu(r.conta), () => {});
+const numeroPontos = () => Promise.all([import('./pontos.js'), import('./seguranca.js'), api('GET', 'pontosEstados')]).then(([m, s, r]) => (m.menu(r.conta), s.menu(r.conta)), () => {});
 let enCarregado = false;
 let dkCarregado = false;
 let gitiaCarregado = false;

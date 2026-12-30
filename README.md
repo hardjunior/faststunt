@@ -53,6 +53,9 @@ proteger esse projeto:
   - o percurso de cada pedido em raias, do endereço até aos dados, com pistas a rever;
   - melhorias sugeridas por gravidade, com motivo e SQL (que o painel nunca corre);
   - exporta em SVG e Mermaid.
+- **Segurança**: injeção, endereços sem autorização, dados de outros, senhas no código, robôs
+  e IA…, com o que pode acontecer e como corrigir, e o estado de todos os teus projetos
+  (`faststunt seguranca` e `faststunt projetos` no terminal).
 - **Por corrigir**: tudo o que as outras páginas encontraram, num só sítio, com o que se
   decidiu sobre cada ponto (`faststunt pontos` no terminal).
 - **Esquema da base de dados**:
@@ -204,6 +207,7 @@ Antes de ler ficheiros PHP inteiros, usa o faststunt (saída curta, --json dispo
 - [docs/docker.md](docs/docker.md): a página Docker e `faststunt docker`
 - [docs/entender.md](docs/entender.md): a página Entender, as áreas do negócio e o `faststunt entender`
 - [docs/diagramas.md](docs/diagramas.md): a página Diagramas e o formato JSON que ela lê
+- [docs/verificar-seguranca.md](docs/verificar-seguranca.md): a página Segurança: os riscos, o que se verifica, o que não se vê e a configuração;
 - [docs/pontos.md](docs/pontos.md): a página Por corrigir, os estados e o comando `pontos`
 - [docs/esquema.md](docs/esquema.md): a página Esquema e o formato JSON que ela lê
 - [docs/publicar.md](docs/publicar.md): como sai uma versão (tag → testes → npm → release)

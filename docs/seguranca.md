@@ -36,6 +36,11 @@
 - `~/.faststunt/ultimo.json` guarda só o caminho do último `faststunt.config.json`
   usado, para o comando funcionar fora da pasta do projeto. Não tem códigos nem
   configuração. `FASTSTUNT_NAO_LEMBRAR=1` desliga isto.
+- `~/.faststunt/projetos.json` guarda, também só com os caminhos, os projetos de que o
+  faststunt cuida. O estado de cada um lê-se da pasta `dados` dele; os códigos de acesso dos
+  outros painéis nunca vão para a página.
+- **Página Segurança**: quando encontra uma senha no código, guarda e mostra só o ficheiro, a
+  linha e o nome da variável, nunca o valor.
 - **Git e IA** (`ia` no config):
   - só leitura do git (`status`, `diff --numstat`, `log`): o painel nunca faz
     add, commit, push nem checkout;

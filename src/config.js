@@ -99,6 +99,14 @@ export const DEFAULTS = {
 		comandos: [], // [{ "id": "build", "nome": "Build", "servico": "php", "comando": ["npm", "run", "build"] }]
 		consolaLivre: false, // true: a página corre um comando escrito à mão dentro de um contentor
 	},
+	// Página "Segurança". Só no ficheiro. Ver docs/verificar-seguranca.md.
+	seguranca: {
+		publica: [], // pasta que o servidor mostra a todos, ex. ["public"] (vazio = procura-a)
+		pastas: [], // pastas com código a ler (vazio = codigo.pastas)
+		ignorar: [], // pedaços de caminho a saltar
+		limpa: [], // funções do projeto que limpam ou confirmam um valor do pedido, ex. ["soNumero"]
+		limite: ['rateLimit', 'throttle', 'RateLimiter', 'limit_req', 'mod_evasive'], // nomes que mostram que há limite de pedidos
+	},
 	// Página "Esquema": diferenças de estrutura da BD entre schemas. Só no ficheiro. Ver docs/esquema.md.
 	esquema: {
 		comando: [], // comando só de leitura que devolve JSON, ex. ["docker", "exec", "app", "php", "tools/consola.php", "schema:check", "--json"]
@@ -244,6 +252,11 @@ export function validateConfig(raw) {
 			if (es.regras !== undefined && !textos(es.regras)) erros.push('esquema.regras: lista de textos');
 			if (es.cwd !== undefined && typeof es.cwd !== 'string') erros.push('esquema.cwd tem de ser texto');
 		}
+	}
+	const sg = raw.seguranca;
+	if (sg !== undefined) {
+		if (!isObj(sg)) erros.push('seguranca tem de ser um objeto');
+		else for (const [k, v] of Object.entries(sg)) if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x)) erros.push(`seguranca.${k}: lista de textos`);
 	}
 	const dg = raw.diagrama;
 	if (dg !== undefined) {

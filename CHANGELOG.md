@@ -2,6 +2,13 @@
 
 ## 0.7.4 — por publicar
 
+- **Página «Segurança»**: por risco (injeção, entrar sem autorização, dados de outras pessoas,
+  ficheiros expostos, senhas no código, ataques pelo browser, robôs e IA, defesas do servidor),
+  o que se encontrou, o que está em ordem e o que não deu para verificar. Segue o que vem no
+  pedido pelo código PHP até ao SQL, aos ficheiros e à página. Lista os endereços que se
+  abrem sem sessão e o estado de todos os projetos. Os pontos entram em «Por corrigir», à
+  frente dos outros, com o que é, o que pode acontecer, como confirmar e como corrigir.
+  Comandos `faststunt seguranca` e `faststunt projetos`. Ver `docs/verificar-seguranca.md`.
 - **Página «Por corrigir»**: junta num só sítio os pontos das Raias, das Melhorias, do
   Esquema e das Ferramentas, com estado (por ver, por corrigir, não é problema, corrigido),
   nota, filtros, decisões em grupo e «Passar ao chat». O que se corrige sai sozinho; o que

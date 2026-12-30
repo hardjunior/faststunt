@@ -1,5 +1,5 @@
 // Página "Por corrigir": junta num só sítio o que as outras páginas encontram
-// (Raias, Melhorias da base de dados, Esquema e Ferramentas) e guarda o que se
+// (Segurança, Raias, Melhorias da base de dados, Esquema e Ferramentas) e guarda o que se
 // decidiu sobre cada ponto.
 //
 // Só escreve em <dados>/pontos.json. Marcar um ponto não corrige nada: um ponto
@@ -7,8 +7,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { CONFIRMAR_RAIAS, RISCOS, RISCO_RAIAS, resumoRiscos, verificar } from '../seguranca/verificar.js';
 
-export const ORIGENS = { raias: 'Código (Raias)', bd: 'Base de dados (Melhorias)', esquema: 'Esquema entre schemas', ferramentas: 'Ferramentas' };
+export const ORIGENS = { seguranca: 'Segurança', raias: 'Código (Raias)', bd: 'Base de dados (Melhorias)', esquema: 'Esquema entre schemas', ferramentas: 'Ferramentas' };
 export const ESTADOS = ['ver', 'corrigir', 'nao'];
 const GRAV = { alta: 0, media: 1, baixa: 2 };
 const NOME_GRAV = { alta: 'Ver primeiro', media: 'Médias', baixa: 'Pequenas' };
@@ -36,7 +37,9 @@ export function pontosRaias(g, percurso, areaDe = () => '') {
 			const ps = s.passos.map((i) => p.passos[i]);
 			const metodos = [...new Set([ini?.titulo.toLowerCase(), ...ps.map((x) => x.de)].filter(Boolean))].sort();
 			const onde = ps.find((x) => x.ficheiro) || ini;
+			const risco = RISCO_RAIAS[s.tipo];
 			out.push({
+				...(risco ? { risco, perigo: RISCOS[risco].perigo, confirmar: CONFIRMAR_RAIAS[s.tipo] } : {}),
 				id: `raias:${s.tipo}:${r.id}`, origem: 'raias', tipo: s.tipo, grav: s.grav, titulo: r.id, grupo: s.titulo, detalhe: handler,
 				area: areaDe(handler.split(/[:@]/)[0]), motivo: s.motivo, sugestao: s.sugestao, ficheiro: onde?.ficheiro, linha: onde?.linha,
 				ver: { pagina: 'diagramas', aba: 'raias', foco: r.id },
@@ -98,7 +101,7 @@ export function pontosFerramentas(lista, comandoEsquema = []) {
 	const desconhecidos = [];
 	for (const f of lista) {
 		const cmd = f.comando.replace(/\s*\{args\}/g, '').split(' ').filter((x) => !x.startsWith('--')).join(' ');
-		if (!f.validar || /^faststunt pontos\b/.test(cmd) || (esq && cmd === esq)) continue;
+		if (!f.validar || /^faststunt (pontos|seguranca)\b/.test(cmd) || (esq && cmd === esq)) continue;
 		const id = `ferramentas:${f.id}`;
 		const u = f.ultimo;
 		if (f.aCorrer || !u) {
@@ -144,7 +147,7 @@ export function cruzar(encontrados, guardado, { lidas, desconhecidos = [], agora
 			r.reaberto = { quando: agora, porque: 'mudou' };
 		}
 		delete r.saiu;
-		Object.assign(r, { impressao: p.impressao, origem: p.origem, tipo: p.tipo, grav: p.grav, titulo: p.titulo, grupo: p.grupo, area: p.area });
+		Object.assign(r, { impressao: p.impressao, origem: p.origem, tipo: p.tipo, grav: p.grav, titulo: p.titulo, grupo: p.grupo, area: p.area, risco: p.risco });
 	}
 	for (const [id, r] of Object.entries(g.pontos)) {
 		if (vistos.has(id) || r.corrigido || r.saiu || !lidas.includes(r.origem)) continue;
@@ -160,13 +163,13 @@ export function comEstado(encontrados, g, agora = Date.now()) {
 	const ids = new Set(encontrados.map((p) => p.id));
 	const lista = encontrados.map((p) => ({ ...p, impressao: undefined, ...pub(g.pontos[p.id]) }));
 	// de uma origem que agora não se conseguiu ler fica o que se sabia
-	for (const [id, r] of Object.entries(g.pontos)) if (!ids.has(id) && !r.saiu) lista.push({ id, origem: r.origem, tipo: r.tipo, grav: r.grav, titulo: r.titulo, grupo: r.grupo, area: r.area, detalhe: '', semDados: !r.corrigido, ...pub(r) });
-	return lista.sort((a, b) => GRAV[a.grav] - GRAV[b.grav] || (a.grupo < b.grupo ? -1 : a.grupo > b.grupo ? 1 : a.titulo < b.titulo ? -1 : 1));
+	for (const [id, r] of Object.entries(g.pontos)) if (!ids.has(id) && !r.saiu) lista.push({ id, origem: r.origem, tipo: r.tipo, grav: r.grav, titulo: r.titulo, grupo: r.grupo, area: r.area, risco: r.risco, detalhe: '', semDados: !r.corrigido, ...pub(r) });
+	return lista.sort((a, b) => GRAV[a.grav] - GRAV[b.grav] || !!b.risco - !!a.risco || (a.grupo < b.grupo ? -1 : a.grupo > b.grupo ? 1 : a.titulo < b.titulo ? -1 : 1));
 }
 
 /** Contagens a partir do que está guardado. abertos = por ver + por corrigir. */
 export function contar(g) {
-	const c = { ver: 0, corrigir: 0, nao: 0, corrigido: 0, abertos: 0, aVer: 0, grav: { alta: 0, media: 0, baixa: 0 } };
+	const c = { ver: 0, corrigir: 0, nao: 0, corrigido: 0, abertos: 0, aVer: 0, grav: { alta: 0, media: 0, baixa: 0 }, seguranca: { alta: 0, media: 0, baixa: 0 } };
 	for (const r of Object.values(g?.pontos || {})) {
 		if (r.saiu) continue;
 		const e = r.corrigido ? 'corrigido' : r.estado;
@@ -174,6 +177,7 @@ export function contar(g) {
 		if (e !== 'ver' && e !== 'corrigir') continue;
 		c.abertos++;
 		c.grav[r.grav]++;
+		if (r.risco) c.seguranca[r.grav]++;
 		if (r.grav !== 'baixa') c.aVer++;
 	}
 	return c;
@@ -231,14 +235,16 @@ export function gravar(ctx, g) {
 // ------------------------------------------------------------------ recolha
 /**
  * Lê todas as origens. Uma que falhe não estraga as outras: fica em erros e os seus pontos mantêm-se.
+ * @param so só estas origens (a base de dados e o esquema correm comandos do projeto, mais lentos)
  * @param comGrafo função que abre o grafo já atualizado: (fn(db)) => Promise
  */
-export async function recolher(ctx, comGrafo, { forcar = false } = {}) {
+export async function recolher(ctx, comGrafo, { forcar = false, so = null } = {}) {
 	const { lerEsquema, correrJson, normalizar, usoDasTabelas } = await import('../esquema/esquema.js');
 	const erros = {};
 	const lidas = [];
 	const encontrados = [];
 	const tentar = async (origem, fn) => {
+		if (so && !so.includes(origem)) return;
 		try {
 			const r = await fn();
 			if (!r) return; // origem por configurar
@@ -253,9 +259,12 @@ export async function recolher(ctx, comGrafo, { forcar = false } = {}) {
 		return r.semComando ? null : r.bruto;
 	};
 
-	const [bdLido, esqLido] = await Promise.all([correrJson(ctx, ctx.cfg.diagrama || {}, { forcar, validade: 15 * 60 * 1000 }), lerEsquema(ctx, { forcar })]);
+	const [bdLido, esqLido] = so ? [] : await Promise.all([correrJson(ctx, ctx.cfg.diagrama || {}, { forcar, validade: 15 * 60 * 1000 }), lerEsquema(ctx, { forcar })]);
 	let est = null;
 	let uso = new Map();
+	let g0 = null; // o mapa das rotas, também para a Segurança
+	let percursoDe = null;
+	let areaDe = () => '';
 	await tentar('raias', () =>
 		comGrafo(async (db) => {
 			const { dadosMapa } = await import('../graph/mapa.js');
@@ -265,11 +274,20 @@ export async function recolher(ctx, comGrafo, { forcar = false } = {}) {
 			est = baseEntender(db, ctx, mapa).est;
 			uso = usoDasTabelas(mapa);
 			const g = carregar(db, { ler: leitorTexto(ctx.raiz), opcoes: ctx.cfg.diagrama?.raias || {} });
-			if (!g.rotas.length) return null; // sem rotas não se conclui que está tudo corrigido
 			const areas = new Map(est.nos.filter((n) => n.dominio && n.tipo !== 'tabela').map((n) => [n.nome.toLowerCase(), n.dominio]));
-			return pontosRaias(g, percurso, (c) => areas.get(c.toLowerCase()) || '');
+			areaDe = (c) => areas.get(c.toLowerCase()) || '';
+			[g0, percursoDe] = [g, percurso];
+			if (!g.rotas.length) return null; // sem rotas não se conclui que está tudo corrigido
+			return pontosRaias(g, percurso, areaDe);
 		}),
 	);
+	let seg = { abertos: [], falta: {}, publica: [], ficheiros: 0 };
+	await tentar('seguranca', () => {
+		// sem o mapa do código, os endereços pareceriam todos corrigidos
+		if (erros.raias) throw new Error(`falta o mapa do código (${erros.raias})`);
+		seg = verificar(ctx, g0, percursoDe);
+		return seg.pontos.map((p) => ({ ...p, area: areaDe((/^\w+(?=::)/.exec(p.titulo) || /^\w+(?=::)/.exec(p.detalhe) || [(p.ficheiro || '').split('/').pop().replace(/\.\w+$/, '')])[0]) }));
+	});
 	const areaTab = new Map((est?.nos || []).filter((n) => n.tipo === 'tabela' && n.dominio).map((n) => [n.nome.toLowerCase(), n.dominio]));
 	await tentar('bd', async () => {
 		const bruto = deComando(bdLido);
@@ -300,7 +318,8 @@ export async function recolher(ctx, comGrafo, { forcar = false } = {}) {
 	const antes = ler(ctx);
 	const g = cruzar(encontrados, antes, { lidas, desconhecidos });
 	if (JSON.stringify(g) !== JSON.stringify(antes)) gravar(ctx, g);
-	return { pontos: comEstado(encontrados, g), conta: contar(g), erros, lidas, lido: new Date().toISOString() };
+	const pontos = comEstado(encontrados, g);
+	return { pontos, conta: contar(g), erros, lidas, lido: new Date().toISOString(), seguranca: { riscos: resumoRiscos(pontos, seg.falta), abertos: seg.abertos, publica: seg.publica, ficheiros: seg.ficheiros } };
 }
 
 // ------------------------------------------------------------------ textos
@@ -319,7 +338,8 @@ export function passagemPontos(pontos, { projeto = '', regras = [] } = {}) {
 		if (p.ficheiro) l.push(`- Onde: \`${p.ficheiro}:${p.linha}\``);
 		if (p.motivoNao) l.push(`- Dado antes como «não é problema»: ${p.motivoNao}`);
 		if (p.nota) l.push(`- Nota: ${p.nota}`);
-		if (p.motivo) l.push('', p.motivo, '', `Sugestão: ${p.sugestao}`);
+		if (p.motivo) l.push('', p.motivo, ...(p.perigo ? ['', `O que pode acontecer: ${p.perigo}`] : []), ...(p.confirmar ? ['', `Como confirmar: ${p.confirmar}`] : []), '', `Sugestão: ${p.sugestao}`);
+		if (p.exemplo) l.push('', '```', p.exemplo, '```');
 		if (p.sql) l.push('', '```sql', p.sql, '```');
 		l.push('');
 	}
@@ -349,5 +369,23 @@ export function textoConsola(r, { todos = false } = {}) {
 	l.push(`${c.abertos} em aberto (${c.grav.alta} a ver primeiro, ${c.grav.media} médios, ${c.grav.baixa} pequenos) · ${c.corrigir} por corrigir · ${c.nao} não são problema · ${c.corrigido} corrigidos`);
 	return l;
 }
+/** Terminal: só a segurança, por risco. A última linha é o resumo. */
+export function textoSeguranca(r, { todos = false } = {}) {
+	const l = [];
+	const SINAL = { alta: '!!', ver: '! ', ok: 'ok', nao: '- ' };
+	for (const x of r.seguranca.riscos) {
+		l.push(`[${SINAL[x.estado]}] ${x.nome}: ${x.abertos ? `${x.abertos} em aberto` : x.estado === 'nao' ? 'por verificar' : 'nada encontrado'}`);
+		for (const p of x.provas) if (p.estado === 'nao') l.push(`       por verificar: ${p.nome} (${p.porque})`);
+		const xs = r.pontos.filter((p) => p.risco === x.id && (p.estado === 'ver' || p.estado === 'corrigir'));
+		const n = todos ? xs.length : Math.max(8, xs.filter((p) => p.grav === 'alta').length);
+		for (const p of xs.slice(0, n)) l.push(`     ${p.grav === 'alta' ? '!' : '-'} ${p.grupo}: ${p.titulo}${p.ficheiro ? `  ${p.ficheiro}:${p.linha}` : ''}`);
+		if (xs.length > n) l.push(`     … e mais ${xs.length - n} (--todos mostra todos)`);
+	}
+	for (const o of ['raias', 'seguranca']) if (r.erros[o]) l.push(`[ERRO] ${ORIGENS[o]}: ${r.erros[o]}`);
+	const s = r.conta.seguranca;
+	l.push('', `Segurança: ${s.alta} a ver primeiro, ${s.media} médios, ${s.baixa} pequenos`);
+	return l;
+}
+export const codigoSeguranca = (r) => (r.erros.raias || r.erros.seguranca ? 2 : r.conta.seguranca.alta + r.conta.seguranca.media ? 1 : 0);
 /** 0 em ordem · 1 com pontos altos ou médios em aberto · 2 houve uma origem que não se conseguiu ler */
 export const codigoSaida = (r) => (Object.keys(r.erros).length ? 2 : r.conta.aVer ? 1 : 0);

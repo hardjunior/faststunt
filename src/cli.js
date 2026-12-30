@@ -74,6 +74,8 @@ Docker (o docker compose da pasta "docker.pasta")
 Ferramentas (as do projeto, definidas em "ferramentas" no config)
   ferramentas                   lista as ferramentas e o último resultado de cada uma
   ferramenta <id> [--chave=valor]  corre uma ferramenta (o resultado vai para o histórico)
+  seguranca [--todos]           injeção, acessos, senhas no código, robôs… (0 em ordem · 1 com pontos a ver · 2 falhou)
+  projetos [--atualizar]        o estado de todos os projetos de que o faststunt cuida (--atualizar verifica-os de novo)
   pontos [--todos]              o que há por corrigir em todo o projeto (0 em ordem · 1 com pontos a ver · 2 falhou)
   ambiente --container <nome> --url <endereço>  o ambiente está de pé? (containers a correr e saudáveis, sites a responder)
   sintaxe --js <pasta> --php <pasta> [--docker <container> --docker-dir <dir>] [--php-bin php]
@@ -82,6 +84,22 @@ Ferramentas (as do projeto, definidas em "ferramentas" no config)
 
 function ctxFrom(fl) {
 	return loadConfig(fl.config || null);
+}
+
+/** Lê todas as origens de um projeto, com o mapa do código em dia. */
+async function juntarPontos(ctx, so = null) {
+	const { recolher } = await import('./pontos/pontos.js');
+	const { buildGraph } = await import('./graph/build.js');
+	const { openGraph } = await import('./graph/store.js');
+	await buildGraph(ctx, { log: () => {} });
+	return recolher(ctx, async (fn) => {
+		const db = openGraph(ctx.dados);
+		try {
+			return await fn(db);
+		} finally {
+			db.close();
+		}
+	}, { so });
 }
 
 function emit(fl, data, lines) {
@@ -264,20 +282,36 @@ export async function main(argv) {
 			const { sintaxe } = await import('./ferramentas/sintaxe.js');
 			return sintaxe({ raiz: process.cwd(), ...o });
 		}
+		case 'projetos': {
+			const { projetos } = await import('./projetos.js');
+			let atual = null;
+			try {
+				atual = ctxFrom(fl);
+			} catch {
+				/* fora de um projeto: mostra os que conhece */
+			}
+			if (fl.atualizar) for (const x of projetos(atual)) {
+				if (x.erro) continue;
+				try {
+					await juntarPontos(loadConfig(x.config), ['raias', 'seguranca']);
+				} catch (e) {
+					console.error(`[ERRO] ${x.nome}: ${e.message}`);
+				}
+			}
+			const xs = projetos(atual);
+			emit(fl, xs, xs.length ? xs.map((x) => `${x.nome}: ${x.erro ? `não se conseguiu ler (${x.erro})` : x.porVer ? 'segurança por verificar' : `segurança ${x.conta.seguranca.alta} a ver primeiro, ${x.conta.seguranca.media} médios, ${x.conta.seguranca.baixa} pequenos · ${x.conta.abertos} em aberto no total`}  (${x.pasta})`) : ['Ainda nenhum. Corre "faststunt init" na pasta de um projeto.']);
+			return xs.some((x) => x.conta?.seguranca.alta) ? 1 : 0;
+		}
+		case 'seguranca':
 		case 'pontos': {
 			const ctx = ctxFrom(fl);
 			const p = await import('./pontos/pontos.js');
-			const { buildGraph } = await import('./graph/build.js');
-			const { openGraph } = await import('./graph/store.js');
-			await buildGraph(ctx, { log: () => {} });
-			const r = await p.recolher(ctx, async (fn) => {
-				const db = openGraph(ctx.dados);
-				try {
-					return await fn(db);
-				} finally {
-					db.close();
-				}
-			});
+			(await import('./projetos.js')).registar(ctx);
+			const r = await juntarPontos(ctx, cmd === 'seguranca' ? ['raias', 'seguranca'] : null);
+			if (cmd === 'seguranca') {
+				emit(fl, { ...r.seguranca, pontos: r.pontos.filter((x) => x.risco), conta: r.conta.seguranca, erros: r.erros }, p.textoSeguranca(r, { todos: !!fl.todos }));
+				return p.codigoSeguranca(r);
+			}
 			emit(fl, r, p.textoConsola(r, { todos: !!fl.todos }));
 			return p.codigoSaida(r);
 		}
