@@ -113,7 +113,7 @@ test('canal: vigias só com páginas ligadas; passa os avisos; fecha tudo quando
 
 test('páginas do painel: nenhum relógio a pedir dados (só avisos do servidor)', () => {
 	const ui = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'ui');
-	for (const f of ['app.js', 'docker.js', 'ferramentas.js', 'gitia.js']) {
+	for (const f of ['app.js', 'docker.js', 'ferramentas.js', 'gitia.js', 'pontos.js']) {
 		const t = fs.readFileSync(path.join(ui, f), 'utf-8');
 		assert.ok(!/setInterval\s*\(/.test(t), `${f}: setInterval`);
 		const linhas = t.split('\n');
@@ -136,4 +136,13 @@ test('agendamento: consultas ao mesmo tempo partilham uma só ida ao schtasks', 
 	assert.ok(Array.isArray(l));
 	assert.equal(await listaTarefas(), l, 'depois de lida, fica guardada');
 	esquecerLista();
+});
+
+test('ui: nenhum handler on… por propriedade devolve false sem querer (cancelaria a tecla)', () => {
+	const pasta = new URL('../src/ui/', import.meta.url);
+	for (const f of fs.readdirSync(pasta).filter((n) => n.endsWith('.js'))) {
+		const txt = fs.readFileSync(new URL(f, pasta), 'utf8');
+		const maus = txt.split('\n').filter((l) => /\.on[a-z]+\s*=\s*\(?\w*\)?\s*=>\s*[^{\n]*&&/.test(l));
+		assert.deepEqual(maus, [], `${f}: usar chavetas no corpo do handler`);
+	}
 });

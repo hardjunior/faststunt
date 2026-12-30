@@ -99,6 +99,29 @@ export const DEFAULTS = {
 		comandos: [], // [{ "id": "build", "nome": "Build", "servico": "php", "comando": ["npm", "run", "build"] }]
 		consolaLivre: false, // true: a página corre um comando escrito à mão dentro de um contentor
 	},
+	// Página "Esquema": diferenças de estrutura da BD entre schemas. Só no ficheiro. Ver docs/esquema.md.
+	esquema: {
+		comando: [], // comando só de leitura que devolve JSON, ex. ["docker", "exec", "app", "php", "tools/consola.php", "schema:check", "--json"]
+		cwd: '{repo}',
+		regras: [], // regras do projeto que seguem na passagem ao chat, ex. ["PHP só via Docker"]
+	},
+	// Página "Diagramas": tabelas, chaves, vistas e procedimentos. Só no ficheiro. Ver docs/diagramas.md.
+	diagrama: {
+		comando: [], // comando só de leitura que devolve a estrutura em JSON
+		cwd: '{repo}',
+		schema: '', // o que abre primeiro (vazio = o 1.º)
+		raias: {}, // nomes das verificações do projeto, para as raias (ver OPCOES em src/diagrama/raias.js)
+		mestres: {}, // para onde aponta uma coluna: { "num_func": "registo", "matricula": "geral.viatura" }
+	},
+	// Página "Entender": camadas, áreas do negócio e tour, com explicações escritas
+	// pelo Ollama local ("faststunt entender"). Ver docs/entender.md.
+	entender: {
+		ollama: '', // vazio = rag.ollama
+		modelo: 'qwen2.5-coder:1.5b',
+		descricao: '', // 1 ou 2 frases sobre o projeto: ancoram o resumo da IA (o modelo pequeno inventa sem elas)
+		dominios: [], // [{ "nome": "Via Verde", "padrao": "viaverde|baliza", "resumo": "opcional" }] (1.ª que casar com o nome)
+		ocultar: ['migracao', 'teste'], // tipos fora das áreas, do tour e da IA
+	},
 };
 
 function isObj(v) {
@@ -212,6 +235,62 @@ export function validateConfig(raw) {
 		else erros.push(...errosFerramentas(raw.ferramentas));
 	}
 	erros.push(...errosDocker(raw.docker));
+	const es = raw.esquema;
+	if (es !== undefined) {
+		const textos = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+		if (!isObj(es)) erros.push('esquema tem de ser um objeto');
+		else {
+			if (es.comando !== undefined && !textos(es.comando)) erros.push('esquema.comando: lista de textos');
+			if (es.regras !== undefined && !textos(es.regras)) erros.push('esquema.regras: lista de textos');
+			if (es.cwd !== undefined && typeof es.cwd !== 'string') erros.push('esquema.cwd tem de ser texto');
+		}
+	}
+	const dg = raw.diagrama;
+	if (dg !== undefined) {
+		if (!isObj(dg)) erros.push('diagrama tem de ser um objeto');
+		else {
+			if (dg.comando !== undefined && (!Array.isArray(dg.comando) || dg.comando.some((x) => typeof x !== 'string'))) erros.push('diagrama.comando: lista de textos');
+			for (const k of ['cwd', 'schema']) if (dg[k] !== undefined && typeof dg[k] !== 'string') erros.push(`diagrama.${k} tem de ser texto`);
+			if (dg.raias !== undefined) {
+				if (!isObj(dg.raias)) erros.push('diagrama.raias tem de ser um objeto');
+				else
+					for (const [k, v] of Object.entries(dg.raias)) {
+						if (k === 'noCodigo') {
+							for (const rx of Object.values(isObj(v) ? v : { x: null }))
+								try {
+									if (typeof rx !== 'string') throw new Error();
+									new RegExp(rx);
+								} catch {
+									erros.push('diagrama.raias.noCodigo: { "nivel": "expressão regular" }');
+								}
+						} else if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) erros.push(`diagrama.raias.${k}: lista de textos`);
+					}
+			}
+			if (dg.mestres !== undefined && (!isObj(dg.mestres) || Object.values(dg.mestres).some((v) => ![v].flat().every((x) => typeof x === 'string')))) erros.push('diagrama.mestres: { "coluna": "tabela" }');
+		}
+	}
+	const en = raw.entender;
+	if (en !== undefined) {
+		if (!isObj(en)) erros.push('entender tem de ser um objeto');
+		else {
+			if (en.ollama !== undefined && (typeof en.ollama !== 'string' || (en.ollama && !/^https?:\/\//.test(en.ollama)))) erros.push('entender.ollama tem de ser um endereço http(s)://');
+			if (en.modelo !== undefined && (typeof en.modelo !== 'string' || !en.modelo.trim())) erros.push('entender.modelo tem de ser texto');
+			if (en.descricao !== undefined && typeof en.descricao !== 'string') erros.push('entender.descricao tem de ser texto');
+			if (en.ocultar !== undefined && (!Array.isArray(en.ocultar) || en.ocultar.some((x) => typeof x !== 'string'))) erros.push('entender.ocultar: lista de tipos');
+			if (en.dominios !== undefined) {
+				if (!Array.isArray(en.dominios)) erros.push('entender.dominios tem de ser uma lista');
+				else
+					en.dominios.forEach((d, i) => {
+						if (!isObj(d) || typeof d.nome !== 'string' || !d.nome.trim() || typeof d.padrao !== 'string') return erros.push(`entender.dominios[${i}]: { "nome": "...", "padrao": "regex" }`);
+						try {
+							new RegExp(d.padrao, 'i');
+						} catch {
+							erros.push(`entender.dominios[${i}].padrao não é uma expressão regular válida`);
+						}
+					});
+			}
+		}
+	}
 	const ia = raw.ia;
 	if (ia !== undefined) {
 		if (!isObj(ia)) erros.push('ia tem de ser um objeto');

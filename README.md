@@ -40,6 +40,27 @@ proteger esse projeto:
     conversas escolhem o bloco, os sem conversa agrupam-se pelo domínio;
   - o cartão das conversas recolhe numa faixa estreita; num cartão estreito, cada
     ficheiro ocupa duas linhas (nome inteiro em cima).
+- **Entender o projeto**:
+  - as camadas (rotas → controllers → serviços → models → tabelas) e as áreas do
+    negócio em cartões, com drill-down (duplo clique) e Esc para voltar;
+  - o que cada peça faz em linguagem simples, as ligações explicadas e «Abrir código»;
+  - tour guiado pelo projeto e procura por nome, explicação ou etiqueta;
+  - explicações escritas pelo Ollama local (`faststunt entender`), incrementais.
+- **Diagramas**:
+  - as tabelas e como se ligam (chaves reais e ligações prováveis), as vistas com UNION,
+    os procedimentos e os triggers, por área do negócio ou à volta de uma peça;
+  - as classes em UML, com atributos, métodos e herança;
+  - o percurso de cada pedido em raias, do endereço até aos dados, com pistas a rever;
+  - melhorias sugeridas por gravidade, com motivo e SQL (que o painel nunca corre);
+  - exporta em SVG e Mermaid.
+- **Por corrigir**: tudo o que as outras páginas encontraram, num só sítio, com o que se
+  decidiu sobre cada ponto (`faststunt pontos` no terminal).
+- **Esquema da base de dados**:
+  - grafo dos schemas e das tabelas ou colunas que ainda não estão iguais em todos,
+    com explicação em linguagem simples e quem usa cada tabela no código;
+  - percurso guiado pela ordem de resolução, legenda que filtra e pesquisa;
+  - «Passar ao chat»: um Markdown com o estado, as regras do projeto e os pontos,
+    pronto a entregar a uma conversa do projeto. Só leitura.
 - **Ferramentas e saúde do projeto**:
   - as ferramentas de uso diário do projeto (testes, auditorias, complexidade,
     sintaxe, estado da BD) num clique, com log ao vivo e histórico;
@@ -181,6 +202,10 @@ Antes de ler ficheiros PHP inteiros, usa o faststunt (saída curta, --json dispo
 - [docs/adaptadores.md](docs/adaptadores.md): como escrever um adaptador
 - [docs/ferramentas.md](docs/ferramentas.md): a página Ferramentas e `faststunt sintaxe`
 - [docs/docker.md](docs/docker.md): a página Docker e `faststunt docker`
+- [docs/entender.md](docs/entender.md): a página Entender, as áreas do negócio e o `faststunt entender`
+- [docs/diagramas.md](docs/diagramas.md): a página Diagramas e o formato JSON que ela lê
+- [docs/pontos.md](docs/pontos.md): a página Por corrigir, os estados e o comando `pontos`
+- [docs/esquema.md](docs/esquema.md): a página Esquema e o formato JSON que ela lê
 - [docs/publicar.md](docs/publicar.md): como sai uma versão (tag → testes → npm → release)
 - [docs/seguranca.md](docs/seguranca.md): o que o faststunt faz com credenciais e dados
 - [CHANGELOG.md](CHANGELOG.md)

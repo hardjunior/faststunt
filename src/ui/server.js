@@ -45,6 +45,10 @@ const STATIC = {
 	'/gitia.js': [path.join(here, 'gitia.js'), 'text/javascript; charset=utf-8'],
 	'/ferramentas.js': [path.join(here, 'ferramentas.js'), 'text/javascript; charset=utf-8'],
 	'/docker.js': [path.join(here, 'docker.js'), 'text/javascript; charset=utf-8'],
+	'/esquema.js': [path.join(here, 'esquema.js'), 'text/javascript; charset=utf-8'],
+	'/pontos.js': [path.join(here, 'pontos.js'), 'text/javascript; charset=utf-8'],
+	'/diagramas.js': [path.join(here, 'diagramas.js'), 'text/javascript; charset=utf-8'],
+	'/entender.js': [path.join(here, 'entender.js'), 'text/javascript; charset=utf-8'],
 	'/app.css': [path.join(here, 'app.css'), 'text/css; charset=utf-8'],
 	'/icone.svg': [path.join(here, 'icone.svg'), 'image/svg+xml'],
 	'/vendor/3d-force-graph.js': [acharVendor(), 'text/javascript; charset=utf-8'],
@@ -288,6 +292,18 @@ async function servir(ctx0, { port, token, abrir, say }) {
 	};
 	process.once('exit', desligarTudo);
 
+	/** pid do "faststunt entender" a correr (pelo trinco), ou 0. */
+	const aCorrerEntender = () => {
+		try {
+			const pid = Number(fs.readFileSync(path.join(ctx.dados, 'entender.lock'), 'utf-8'));
+			if (!pid) return 0;
+			process.kill(pid, 0);
+			return pid;
+		} catch {
+			return 0;
+		}
+	};
+
 	const send = (res, status, body, type = 'application/json; charset=utf-8') => {
 		res.writeHead(status, {
 			'Content-Type': type,
@@ -305,7 +321,7 @@ async function servir(ctx0, { port, token, abrir, say }) {
 		await buildGraph(ctx, { log: () => {} }); // incremental: ~50 ms
 		const db = openGraph(ctx.dados);
 		try {
-			return fn(db);
+			return await fn(db);
 		} finally {
 			db.close();
 		}
@@ -379,6 +395,11 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					const soFicheiro = ['comandos', 'consolaLivre', 'terminal', 'desktop'].filter((k) => JSON.stringify(dNovo[k]) !== JSON.stringify(dAtual[k]));
 					if (soFicheiro.length)
 						return send(res, 400, { erro: 'Esta parte do Docker só se muda no ficheiro de configuração', erros: soFicheiro.map((k) => `edita "docker.${k}" em ${ctx.file}`) });
+					// o comando do Esquema também é só do ficheiro
+					if (JSON.stringify(deepMerge(DEFAULTS, raw).esquema) !== JSON.stringify(deepMerge(DEFAULTS, atual).esquema))
+						return send(res, 400, { erro: 'O Esquema só se muda no ficheiro de configuração', erros: [`edita "esquema" em ${ctx.file}`] });
+					if (JSON.stringify(deepMerge(DEFAULTS, raw).diagrama) !== JSON.stringify(deepMerge(DEFAULTS, atual).diagrama))
+						return send(res, 400, { erro: 'Os Diagramas só se mudam no ficheiro de configuração', erros: [`edita "diagrama" em ${ctx.file}`] });
 					saveConfig(ctx.file, raw);
 					reload();
 					return send(res, 200, { ok: true });
@@ -536,6 +557,181 @@ async function servir(ctx0, { port, token, abrir, say }) {
 					}
 					const porConversa = url.searchParams.get('por') === 'conversa';
 					return send(res, 200, { ...planoCommits(d, deps, { juntarPorDominio: !porConversa }), sessoes: d.sessoes.map((s) => ({ chave: s.chave, titulo: s.titulo, fonte: s.fonte })) });
+				}
+				case 'GET /api/pontos': {
+					// junta todas as origens; só grava as decisões em <dados>/pontos.json
+					reload();
+					const p = await import('../pontos/pontos.js');
+					return send(res, 200, { ...(await p.recolher(ctx, comGrafo, { forcar: url.searchParams.get('atualizar') === '1' })), origens: p.ORIGENS, raiz: ctx.raiz });
+				}
+				case 'GET /api/pontos/estados': {
+					// só o que está guardado (rápido): para o menu e para as outras páginas
+					const p = await import('../pontos/pontos.js');
+					const g = p.ler(ctx);
+					return send(res, 200, { conta: p.contar(g), estados: Object.fromEntries(Object.entries(g.pontos).filter(([, r]) => !r.saiu && !r.corrigido).map(([id, r]) => [id, { estado: r.estado, motivoNao: r.motivo, nota: r.nota }])) });
+				}
+				case 'POST /api/pontos/decidir': {
+					const corpo = await lerCorpo(req);
+					const p = await import('../pontos/pontos.js');
+					try {
+						let g;
+						try {
+							g = p.decidir(p.ler(ctx), corpo);
+						} catch (e) {
+							if (!e.falta) throw e;
+							await p.recolher(ctx, comGrafo); // decidido numa página antes de alguma vez se abrir «Por corrigir»
+							g = p.decidir(p.ler(ctx), corpo);
+						}
+						p.gravar(ctx, g);
+						return send(res, 200, { conta: p.contar(g) });
+					} catch (e) {
+						return send(res, 400, { erro: e.message });
+					}
+				}
+				case 'POST /api/pontos/passagem': {
+					reload();
+					const { ids } = await lerCorpo(req);
+					const p = await import('../pontos/pontos.js');
+					const { gravarPassagem } = await import('../esquema/esquema.js');
+					const quero = new Set((Array.isArray(ids) ? ids : []).map(String));
+					const xs = (await p.recolher(ctx, comGrafo)).pontos.filter((x) => quero.has(x.id));
+					if (!xs.length) return send(res, 400, { erro: 'Nenhum ponto escolhido.' });
+					const texto = p.passagemPontos(xs, { projeto: ctx.cfg.projeto, regras: ctx.cfg.esquema?.regras || [] });
+					return send(res, 200, { texto, caminho: gravarPassagem(ctx, texto, new Date(), 'por-corrigir'), cortados: Math.max(0, xs.length - p.PASSAGEM_MAX) });
+				}
+				case 'GET /api/esquema':
+				case 'POST /api/esquema/passagem': {
+					// só leitura: corre esquema.comando (do ficheiro) e cruza com o grafo do Mapa
+					reload();
+					const e = await import('../esquema/esquema.js');
+					const r = await e.lerEsquema(ctx, { forcar: url.searchParams.get('atualizar') === '1' });
+					if (r.semComando) return send(res, 200, { semComando: true, ficheiro: ctx.file });
+					if (r.erro) return send(res, 200, { erro: r.erro });
+					let uso = new Map();
+					try {
+						const { dadosMapa } = await import('../graph/mapa.js');
+						uso = e.usoDasTabelas(await comGrafo((db) => dadosMapa(db, ctx)));
+						// «para que serve»: a explicação de quem usa a tabela, se a página Entender já a tiver
+						const { lerTextos } = await import('../entender/entender.js');
+						const { ptPt, frases } = await import('../entender/textos.js');
+						const tx = lerTextos(ctx).nos;
+						for (const lista of uso.values()) for (const u of lista) if (tx[u.id]?.resumo) u.resumo = frases(ptPt(tx[u.id].resumo), 2, 300);
+					} catch {
+						/* sem grafo: os pontos seguem sem "quem usa" */
+					}
+					const dados = { ...e.normalizar(r.bruto, uso), lido: r.quando, comGrafo: uso.size > 0 };
+					if (req.method === 'GET') return send(res, 200, dados);
+					const { ids } = await lerCorpo(req);
+					const texto = e.passagemMarkdown(dados, {
+						projeto: ctx.cfg.projeto,
+						regras: ctx.cfg.esquema.regras || [],
+						comando: ctx.cfg.esquema.comando,
+						ids: Array.isArray(ids) && ids.length ? ids.map(String) : null,
+					});
+					return send(res, 200, { texto, caminho: e.gravarPassagem(ctx, texto) });
+				}
+				case 'GET /api/diagrama/bd':
+				case 'POST /api/diagrama/passagem': {
+					// só leitura: corre diagrama.comando (do ficheiro) e analisa um schema
+					reload();
+					const corpo = req.method === 'POST' ? await lerCorpo(req) : {};
+					const { correrJson, gravarPassagem } = await import('../esquema/esquema.js');
+					const { analisar, passagemMelhorias } = await import('../diagrama/bd.js');
+					const r = await correrJson(ctx, ctx.cfg.diagrama || {}, { forcar: url.searchParams.get('atualizar') === '1', validade: 15 * 60 * 1000 });
+					if (r.semComando) return send(res, 200, { semComando: true, ficheiro: ctx.file });
+					if (r.erro) return send(res, 200, { erro: r.erro });
+					const schemas = Object.keys(r.bruto.schemas || {});
+					const pedido = String(corpo.schema || url.searchParams.get('schema') || ctx.cfg.diagrama.schema || schemas[0]);
+					if (!schemas.includes(pedido)) return send(res, 400, { erro: `schema desconhecido: ${pedido}` });
+					const d = analisar(r.bruto, pedido, { mestres: ctx.cfg.diagrama.mestres });
+					if (req.method === 'POST') {
+						const texto = passagemMelhorias(d, { projeto: ctx.cfg.projeto, regras: ctx.cfg.esquema?.regras || [], ids: Array.isArray(corpo.ids) && corpo.ids.length ? corpo.ids.map(String) : null, gerado: r.quando });
+						return send(res, 200, { texto, caminho: gravarPassagem(ctx, texto, new Date(), 'melhorias-bd') });
+					}
+					// a área do negócio de cada tabela, como na página Entender
+					let est = null;
+					try {
+						const { dadosMapa } = await import('../graph/mapa.js');
+						const { baseEntender } = await import('../entender/entender.js');
+						est = await comGrafo((db) => baseEntender(db, ctx, dadosMapa(db, ctx)).est);
+					} catch {
+						/* sem grafo: tudo na mesma área */
+					}
+					const { areasDasTabelas } = await import('../diagrama/bd.js');
+					return send(res, 200, { ...d, areas: areasDasTabelas(d.tabelas, est, ctx.cfg.entender?.dominios || []), schemas, lido: r.quando });
+				}
+				case 'GET /api/diagrama/raias':
+				case 'POST /api/diagrama/raias/passagem': {
+					reload();
+					const corpo = req.method === 'POST' ? await lerCorpo(req) : {};
+					const c = await import('../diagrama/raias.js');
+					const pedida = url.searchParams.get('rota') || '';
+					const r = await comGrafo((db) => {
+						const g = c.carregar(db, { ler: c.leitorTexto(ctx.raiz), opcoes: ctx.cfg.diagrama?.raias || {} });
+						if (req.method === 'POST') {
+							const ids = new Set((Array.isArray(corpo.ids) ? corpo.ids : []).map(String));
+							return { lista: g.rotas.filter((x) => ids.has(x.id)).slice(0, 40).map((x) => c.percurso(g, x)) };
+						}
+						if (!pedida) return { rotas: c.resumoRotas(g) };
+						const rota = g.rotas.find((x) => x.id === pedida);
+						return rota ? { ...c.percurso(g, rota), raias: c.RAIAS, raiz: ctx.raiz } : null;
+					});
+					if (!r) return send(res, 404, { erro: 'rota desconhecida' });
+					if (!r.lista) return send(res, 200, r);
+					if (!r.lista.length) return send(res, 400, { erro: 'nenhuma rota escolhida' });
+					const { gravarPassagem } = await import('../esquema/esquema.js');
+					const texto = c.passagemRaias(r.lista, { projeto: ctx.cfg.projeto, regras: ctx.cfg.esquema?.regras || [] });
+					return send(res, 200, { texto, caminho: gravarPassagem(ctx, texto, new Date(), 'percursos') });
+				}
+				case 'GET /api/diagrama/classes': {
+					reload();
+					const { dadosMapa } = await import('../graph/mapa.js');
+					const { baseEntender } = await import('../entender/entender.js');
+					const c = await import('../diagrama/classes.js');
+					const r = await comGrafo((db) => {
+						const mapa = dadosMapa(db, ctx);
+						const { est } = baseEntender(db, ctx, mapa);
+						const i = c.indiceClasses(est);
+						const classe = url.searchParams.get('classe') || '';
+						if (classe && !i.classes.some((x) => x.id === classe)) return null;
+						const area = url.searchParams.get('area') || i.areas[0]?.nome || '';
+						return { area, areas: i.areas, indice: i.classes, raiz: ctx.raiz, ...c.diagramaClasses(est, mapa, c.paisDoGrafo(db), { area, classe, ler: c.leitor(ctx.raiz) }) };
+					});
+					return r ? send(res, 200, r) : send(res, 404, { erro: 'classe desconhecida' });
+				}
+				case 'GET /api/entender': {
+					// estrutura (do grafo, sempre atual) + textos da IA (entender.json)
+					reload();
+					const { dadosMapa } = await import('../graph/mapa.js');
+					const { dadosEntender } = await import('../entender/entender.js');
+					const r = await comGrafo((db) => dadosEntender(db, ctx, dadosMapa(db, ctx)));
+					return send(res, 200, { ...r, aCorrer: aCorrerEntender() });
+				}
+				case 'GET /api/entender/progresso': {
+					const { lerTextos } = await import('../entender/entender.js');
+					return send(res, 200, { progresso: lerTextos(ctx).progresso || null, aCorrer: aCorrerEntender() });
+				}
+				case 'POST /api/entender/gerar': {
+					reload();
+					const { force } = await lerCorpo(req);
+					if (aCorrerEntender()) return send(res, 409, { erro: 'As explicações já estão a ser geradas.' });
+					return send(res, 200, { ok: true, pid: lancar(ctx, ['entender', '--silencioso', ...(force === true ? ['--force'] : [])]) });
+				}
+				case 'POST /api/entender/parar': {
+					// só pára o processo que tem o trinco do "entender" (o pid vem do nosso próprio ficheiro)
+					const pid = aCorrerEntender();
+					if (!pid) return send(res, 200, { parado: false });
+					try {
+						process.kill(pid);
+					} catch {
+						/* já tinha acabado */
+					}
+					const { lerTextos, gravarTextos } = await import('../entender/entender.js');
+					const t = lerTextos(ctx);
+					if (t.progresso) t.progresso = { ...t.progresso, estado: 'parado', fim: new Date().toISOString() };
+					gravarTextos(ctx, t);
+					fs.rmSync(path.join(ctx.dados, 'entender.lock'), { force: true });
+					return send(res, 200, { parado: true });
 				}
 				case 'GET /api/mapa': {
 					const { dadosMapa } = await import('../graph/mapa.js');

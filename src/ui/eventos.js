@@ -12,7 +12,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { avisos } from '../avisos.js';
 
-export const PAUSA = { git: 1500, ia: 15000, config: 400, runs: 400, ferramentas: 300, tarefas: 400, docker: 600 };
+export const PAUSA = { git: 1500, ia: 15000, config: 400, runs: 400, ferramentas: 300, tarefas: 400, docker: 600, entender: 2000 };
 const SEM_PAUSA = new Set(['docker-vivo']);
 const BATIMENTO_MS = 30000;
 
@@ -119,7 +119,13 @@ export function criarCanal({ obterCtx, pastasIa = () => [], semPaginas = () => {
 			vigias.push(vigiar(path.join(repo, '.git', 'refs'), { recursive: true, persistent: false }, () => avisar('git')));
 		}
 		// execuções (backups, indexação, tarefas agendadas) e estado do backup
-		vigias.push(vigiar(ctx.dados, { persistent: false }, (n) => (n === 'runs.jsonl' || n === 'backup-estado.json') && avisar('runs')));
+		// e o progresso das explicações do Entender (entender.json, escrito pelo "faststunt entender")
+		vigias.push(
+			vigiar(ctx.dados, { persistent: false }, (n) => {
+				if (n === 'runs.jsonl' || n === 'backup-estado.json') avisar('runs');
+				else if (n === 'entender.json') avisar('entender');
+			}),
+		);
 		// configuração mudada à mão
 		const nomeCfg = path.basename(ctx.file);
 		vigias.push(vigiar(path.dirname(ctx.file), { persistent: false }, (n) => n === nomeCfg && avisar('config')));

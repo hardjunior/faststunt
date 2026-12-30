@@ -35,6 +35,21 @@ const ROTAS = {
 	dockerDesktop: '/api/docker/desktop',
 	dockerParar: '/api/docker/parar',
 	dockerVivo: '/api/docker/vivo',
+	esquema: '/api/esquema',
+	esquemaPassagem: '/api/esquema/passagem',
+	pontos: '/api/pontos',
+	pontosEstados: '/api/pontos/estados',
+	pontosDecidir: '/api/pontos/decidir',
+	pontosPassagem: '/api/pontos/passagem',
+	diagramaBd: '/api/diagrama/bd',
+	diagramaClasses: '/api/diagrama/classes',
+	diagramaPassagem: '/api/diagrama/passagem',
+	diagramaRaias: '/api/diagrama/raias',
+	diagramaRaiasPassagem: '/api/diagrama/raias/passagem',
+	entender: '/api/entender',
+	entenderProgresso: '/api/entender/progresso',
+	entenderGerar: '/api/entender/gerar',
+	entenderParar: '/api/entender/parar',
 	eventos: '/api/eventos',
 };
 
@@ -123,12 +138,13 @@ function toast(msg, tipo = 'ok', ms = 5000) {
 	setTimeout(() => t.remove(), tipo === 'erro' ? Math.max(ms, 10000) : ms);
 }
 
-function pedirTexto(titulo, valor = '', detalhe = '') {
+function pedirTexto(titulo, valor = '', detalhe = '', maximo = 60) {
 	const d = $('#dlgTexto');
 	$('#dlgTexto-titulo').textContent = titulo;
 	$('#dlgTexto-detalhe').textContent = detalhe;
 	$('#dlgTexto-detalhe').hidden = !detalhe;
 	const inp = $('#dlgTexto-valor');
+	inp.maxLength = maximo;
 	inp.value = valor;
 	d.showModal();
 	inp.focus();
@@ -141,7 +157,10 @@ function pedirTexto(titulo, valor = '', detalhe = '') {
 			res(v);
 		};
 		$$('#dlgTexto [data-r]').forEach((b) => (b.onclick = () => fim(b.dataset.r === 'ok' ? inp.value.trim() || null : null)));
-		inp.onkeydown = (e) => e.key === 'Enter' && fim(inp.value.trim() || null);
+		// com chavetas: num handler on…, devolver false cancelaria a tecla (e não se escrevia nada)
+		inp.onkeydown = (e) => {
+			if (e.key === 'Enter') fim(inp.value.trim() || null);
+		};
 		d.onclose = () => fim(null);
 	});
 }
@@ -345,7 +364,23 @@ function mostrar(nome) {
 	if (nome === 'docker') import('./docker.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog, obter, definir, aoAviso, fmtBytes }));
 	else if (dkCarregado) import('./docker.js').then((m) => m.pausar());
 	if (nome === 'docker') dkCarregado = true;
+	if (nome === 'esquema') import('./esquema.js').then((m) => m.abrir({ api, el, icone, toast, relativo }));
+	if (nome === 'pontos') import('./pontos.js').then((m) => m.abrir({ api, el, icone, toast, relativo, pedirTexto, verLog, irPara, editor }));
+	if (nome === 'diagramas') import('./diagramas.js').then((m) => m.abrir({ api, el, icone, toast, pedirTexto, editor }));
+	if (nome === 'entender') import('./entender.js').then((m) => m.abrir({ api, el, icone, toast, relativo, aoAviso, editor: () => estado?.efetiva?.ui?.editor || 'vscode://file/{ficheiro}:{linha}' }));
+	else if (enCarregado) import('./entender.js').then((m) => m.pausar());
+	if (nome === 'entender') enCarregado = true;
 }
+const editor = () => estado?.efetiva?.ui?.editor || 'vscode://file/{ficheiro}:{linha}';
+/** Abre outra página já no sítio certo: { pagina, aba, schema, foco }. */
+async function irPara(a) {
+	if (a.pagina === 'diagramas') (await import('./diagramas.js')).destino(a);
+	if (a.pagina === 'esquema') (await import('./esquema.js')).destino(a.foco);
+	mostrar(a.pagina);
+}
+/** O número no menu: só lê o que está guardado. */
+const numeroPontos = () => Promise.all([import('./pontos.js'), api('GET', 'pontosEstados')]).then(([m, r]) => m.menu(r.conta), () => {});
+let enCarregado = false;
 let dkCarregado = false;
 let gitiaCarregado = false;
 let ferCarregado = false;
@@ -377,7 +412,7 @@ async function abrirMapa() {
 const SELO = { ok: 'ok', 'sem-alteracoes': 'ok', simulado: 'info', ocupado: 'aviso', aviso: 'aviso', erro: 'erro' };
 const NOME_ESTADO = { ok: 'correu bem', 'sem-alteracoes': 'nada mudou', simulado: 'simulado', ocupado: 'já estava a correr', aviso: 'com pontos a ver', erro: 'falhou' };
 const NOME_TIPO = (t, r) =>
-	({ 'backup-rapido': 'Backup rápido', 'backup-completo': 'Backup completo', indexar: 'Indexação RAG' })[t] ||
+	({ 'backup-rapido': 'Backup rápido', 'backup-completo': 'Backup completo', indexar: 'Indexação RAG', entender: 'Explicações (Entender)' })[t] ||
 	(t.startsWith('hook-') ? `Hook ${t.slice(5)}` : t.startsWith('ferramenta-') ? r?.nome || t.slice(11) : t.startsWith('docker-') ? `Docker · ${r?.nome || t.slice(7)}` : t);
 
 function proximosAgendados() {
@@ -976,6 +1011,7 @@ if (!token) {
 } else {
 	await carregar();
 	verificar();
+	numeroPontos();
 	const daHash = () => {
 		const v = location.hash.startsWith('#/') ? location.hash.slice(2) : 'inicio';
 		return $(`#nav [data-vista="${v}"]`) ? v : 'inicio';
@@ -993,5 +1029,6 @@ const recarregarEstado = () => {
 	carregar();
 };
 aoAviso((a) => ['runs', 'tarefas', 'config', 'religado', 'visivel'].includes(a.tipo) && recarregarEstado());
+aoAviso((a) => a.tipo === 'runs' && numeroPontos());
 document.addEventListener('focusout', () => estadoPendente && setTimeout(() => estadoPendente && recarregarEstado(), 300));
 if (token) ligarCanal();

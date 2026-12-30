@@ -1,5 +1,64 @@
 # Changelog
 
+## 0.7.4 — por publicar
+
+- **Página «Por corrigir»**: junta num só sítio os pontos das Raias, das Melhorias, do
+  Esquema e das Ferramentas, com estado (por ver, por corrigir, não é problema, corrigido),
+  nota, filtros, decisões em grupo e «Passar ao chat». O que se corrige sai sozinho; o que
+  «não é problema» reabre se o código mudar. O menu mostra quantos há em aberto. Comando
+  `faststunt pontos`, que também serve de ferramenta. Ver `docs/pontos.md`.
+- **Página «Diagramas»**:
+  - **Tabelas**: colunas, chaves estrangeiras e ligações prováveis (uma vista junta-as, ou
+    o nome da coluna diz para onde aponta), por área do negócio ou à volta de uma tabela;
+  - **Vistas e procedimentos**: o que cada vista lê e une, o que cada procedimento e
+    trigger grava, com o código;
+  - **Classes (UML)**: atributos, métodos, herança e uso, tirados do código;
+  - **Melhorias**: tabelas sem chave primária, tipos diferentes na mesma ligação, índices
+    em falta ou repetidos, MyISAM, triggers repetidos, vistas partidas… com o motivo, o
+    que fazer e SQL (nunca corrido pelo painel), e «Passar ao chat»;
+  - **Raias**: o percurso de cada endereço (proteção, controller, serviço, model, tabela,
+    resposta), com pistas a rever: gravações só com sessão, GET que gravam, base de dados
+    em ciclos, gravações sem transação…;
+  - tabelas sem chave primária a vermelho (e filtro só para elas); o que começa por
+    `apagar` é ignorado; painel lateral que se oculta e ecrã inteiro;
+  - exporta em SVG e Mermaid. Configura-se só no ficheiro (`diagrama`). Ver `docs/diagramas.md`.
+- **Página «Entender»** (o modo de entendimento, ao estilo do Understand-Anything):
+  - **Estrutura**: as camadas do projeto em cartões (Rotas → Controllers/Ecrãs →
+    Serviços/Suporte → Models → Tabelas, mais Migrações e Testes), com o papel de cada
+    uma, o n.º de peças, a complexidade e as ligações entre camadas; duplo clique entra
+    na camada, com as peças agrupadas por área do negócio; Esc volta;
+  - **Áreas do negócio**: Via Verde, Oficina, Presença… (regras em `entender.dominios`,
+    o resto herda pelas ligações), com resumo, etiquetas, tabelas e as áreas a que se
+    liga; por dentro, a fatia da área camada a camada;
+  - **painel** de cada peça: o que faz em linguagem simples, o comentário do autor,
+    «Abrir código», conceito de programação, etiquetas e as ligações explicadas
+    («chama», «lê e grava», «é mostrado por»…); nas tabelas, «para que serve» vem do
+    model que as usa;
+  - **tour** guiado: visão geral, o caminho de um pedido, a base comum, cada área e
+    onde ficam os dados, com as peças do passo realçadas;
+  - procura por nome, explicação ou etiqueta.
+- **`faststunt entender`**: o Ollama local escreve as explicações (por omissão
+  `qwen2.5-coder:1.5b`), em segundo plano e incremental: guarda uma impressão digital
+  do que enviou e só refaz o que mudou. Sem ele, os textos vêm do próprio código. A
+  página mostra o progresso e o tempo que falta, e pode parar. Ver `docs/entender.md`.
+- **Página «Esquema»** (inspirada no estilo do Understand-Anything: grafos que explicam):
+  - grafo por âmbito, com os schemas em cima e, por baixo, as tabelas e colunas que
+    ainda não estão iguais, ligadas aos schemas onde existem (tracejado vermelho onde
+    faltam);
+  - cores por tipo de ponto (coluna em falta, tipo diferente, vista alheia, tabela só
+    nalguns schemas usada, com versão nova ou sem uso), legenda que filtra e
+    pesquisa aproximada;
+  - painel em linguagem simples: o que se passa, onde existe, quem a usa no código
+    (do Mapa do projeto), o que se pode fazer e o SQL do `schema:fix` quando há;
+  - percurso guiado pela ordem de resolução (colunas → tipos → vistas → tabelas);
+  - **«Passar ao chat»**: gera um Markdown com o estado, as regras do projeto e os
+    pontos (todos ou só um), guardado em `<dados>/passagens/`, com «Copiar texto» e
+    «Copiar pedido» para colar numa conversa do projeto.
+  - Configura-se só no ficheiro (`esquema.comando`, `esquema.cwd`, `esquema.regras`):
+    um comando só de leitura que devolve JSON. Ver `docs/esquema.md`.
+- **Corrigido**: no pedido de confirmação (ex.: «escreve: migrate») não se conseguia
+  escrever no campo.
+
 ## 0.7.3 — 2026-12-14
 
 - **Git e IA, «Por commitar» legível**: num cartão estreito (menos de ~720 px) cada

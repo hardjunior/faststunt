@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadConfig } from './config.js';
 
-const VALUE_FLAGS = new Set(['config', 'colecao', 'modo', 'porta', 'n', 'profundidade', 'adaptador', 'ficheiros']);
+const VALUE_FLAGS = new Set(['config', 'colecao', 'modo', 'porta', 'n', 'profundidade', 'adaptador', 'ficheiros', 'limite']);
 
 export function parseArgs(argv) {
 	const pos = [];
@@ -51,6 +51,7 @@ Grafo
   rota <nome|/caminho>          rota -> controller -> models -> tabelas -> views
   impacto <Classe|Classe::m|tabela:x> [--profundidade 3]
   relatorio                     gera GRAPH_REPORT.md (hubs, rotas partidas, ...)
+  entender [--force] [--limite N]  explicações em linguagem simples (Ollama local) para a página Entender
 
 RAG (Chroma + Ollama)
   indexar [--colecao X] [--force] [--fundo]
@@ -73,6 +74,7 @@ Docker (o docker compose da pasta "docker.pasta")
 Ferramentas (as do projeto, definidas em "ferramentas" no config)
   ferramentas                   lista as ferramentas e o último resultado de cada uma
   ferramenta <id> [--chave=valor]  corre uma ferramenta (o resultado vai para o histórico)
+  pontos [--todos]              o que há por corrigir em todo o projeto (0 em ordem · 1 com pontos a ver · 2 falhou)
   ambiente --container <nome> --url <endereço>  o ambiente está de pé? (containers a correr e saudáveis, sites a responder)
   sintaxe --js <pasta> --php <pasta> [--docker <container> --docker-dir <dir>] [--php-bin php]
                                 erros de sintaxe em JS (node --check) e PHP (php -l)
@@ -143,6 +145,36 @@ export async function main(argv) {
 			const r = await buildGraph(ctxFrom(fl), { force: !!fl.force, log: fl.json ? () => {} : console.log });
 			if (fl.json) console.log(JSON.stringify(r, null, 2));
 			return r.erros ? 1 : 0;
+		}
+		case 'entender': {
+			const ctx = ctxFrom(fl);
+			const { acquireLock, startRun } = await import('./runs.js');
+			const soltar = acquireLock(ctx.dados, 'entender');
+			if (!soltar) {
+				console.error('As explicações já estão a ser geradas noutro processo.');
+				return 1;
+			}
+			const run = startRun(ctx.dados, 'entender', { quiet: !!fl.silencioso });
+			try {
+				const { gerarExplicacoes } = await import('./entender/entender.js');
+				const { buildGraph } = await import('./graph/build.js');
+				const { openGraph } = await import('./graph/store.js');
+				const { dadosMapa } = await import('./graph/mapa.js');
+				const abrir = async () => {
+					await buildGraph(ctx, { log: () => {} });
+					const db = openGraph(ctx.dados);
+					return { db, mapa: dadosMapa(db, ctx), fechar: () => db.close() };
+				};
+				const r = await gerarExplicacoes(ctx, abrir, { force: !!fl.force, log: run.log, limite: fl.limite ? Number(fl.limite) : Infinity });
+				run.end(r.falhas ? 'aviso' : 'ok', r);
+				return 0;
+			} catch (e) {
+				run.log(`[ERRO] ${e.message}`);
+				run.end('erro', { erro: e.message });
+				return 1;
+			} finally {
+				soltar();
+			}
 		}
 		case 'onde':
 		case 'def':
@@ -231,6 +263,23 @@ export async function main(argv) {
 			}
 			const { sintaxe } = await import('./ferramentas/sintaxe.js');
 			return sintaxe({ raiz: process.cwd(), ...o });
+		}
+		case 'pontos': {
+			const ctx = ctxFrom(fl);
+			const p = await import('./pontos/pontos.js');
+			const { buildGraph } = await import('./graph/build.js');
+			const { openGraph } = await import('./graph/store.js');
+			await buildGraph(ctx, { log: () => {} });
+			const r = await p.recolher(ctx, async (fn) => {
+				const db = openGraph(ctx.dados);
+				try {
+					return await fn(db);
+				} finally {
+					db.close();
+				}
+			});
+			emit(fl, r, p.textoConsola(r, { todos: !!fl.todos }));
+			return p.codigoSaida(r);
 		}
 		case 'ambiente': {
 			const o = { containers: [], urls: [] };
