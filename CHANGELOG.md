@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.4 — por publicar
+## 0.7.4 — 2026-12-31
 
 - **Página «Segurança»**: por risco (injeção, entrar sem autorização, dados de outras pessoas,
   ficheiros expostos, senhas no código, ataques pelo browser, robôs e IA, defesas do servidor),
